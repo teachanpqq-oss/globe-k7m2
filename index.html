@@ -1,0 +1,1363 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<style>html,body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Глобус англоязычных стран</title>
+<meta name="claude:search" content="Интерактивный 3D-глобус англоязычных стран (США, Канада, Австралия, Новая Зеландия, Великобритания) с переключателем русского и английского языка. Штаты выдавлены вверх по выбранному показателю: население, площадь, плотность, возраст. По клику открываются описание, знаменитые места со ссылками на фото и цифры. Рейтинг и шкала переключаются вместе со страной. В боковой панели есть загадки и ребусы по темам стран, ответы нужно вписывать. Похож на data-глобус и объёмную карту, тёмная тема.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<style>
+/* Layout: control panel on the left, globe stage on the right with a floating state card; stacks to one column below 1000px. */
+:root{
+  color-scheme: dark;
+  --bg:#070c1c;
+  --surface:#0e1630;
+  --surface-2:#16224d;
+  --line:rgba(152,178,255,.17);
+  --line-strong:rgba(152,178,255,.36);
+  --fg:#e9eefc;
+  --muted:#9facd6;
+  --focus:#a9c1ff;
+  --ok:#5fd39a; --bad:#e87c7c;
+  --r0:#3446a8; --r1:#2f78b7; --r2:#3fb6a8; --r3:#b9dc7a; --r4:#f6e58d;
+  --ramp:linear-gradient(90deg,var(--r0),var(--r1),var(--r2),var(--r3),var(--r4));
+  --f-display:'Unbounded','Inter',system-ui,sans-serif;
+  --f-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --gap:16px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--fg);
+  font:14px/1.45 var(--f-body);
+  padding-block:16px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.app{height:100%;display:grid;gap:var(--gap);
+  grid-template-columns:minmax(300px,360px) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  grid-template-areas:"panel stage"}
+
+/* panel */
+.panel{grid-area:panel;min-height:0;min-width:0;display:flex;flex-direction:column;gap:18px;
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 16px 14px}
+.brand h1{font:600 22px/1.15 var(--f-display);letter-spacing:-.01em;margin:0 0 8px}
+.brand p{margin:0;color:var(--muted);font-size:13.5px;max-width:36ch}
+.panel h2{font:500 11px/1 var(--f-body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.ind{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{position:relative;display:block;cursor:pointer}
+.opt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.opt span{display:flex;flex-direction:column;gap:2px;height:100%;padding:9px 10px 11px;border:1px solid var(--line);border-radius:10px;position:relative;overflow:hidden;background:transparent}
+.opt b{font-weight:500;font-size:13.5px}
+.opt small{font-size:11.5px;color:var(--muted)}
+.opt:hover span{border-color:var(--line-strong)}
+.opt input:checked + span{background:var(--surface-2);border-color:var(--line-strong)}
+.opt input:checked + span::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--ramp)}
+.opt input:focus-visible + span{outline:2px solid var(--focus);outline-offset:2px}
+
+.rank-wrap{display:flex;flex-direction:column;min-height:0;flex:1}
+.rank{list-style:none;margin:0 -6px;padding:0 6px 0 6px;overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.row{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:baseline;width:100%;
+  padding:7px 8px 11px;background:none;border:0;border-radius:8px;text-align:left;cursor:pointer}
+.row:hover{background:var(--surface-2)}
+.row[aria-pressed="true"]{background:var(--surface-2);box-shadow:inset 2px 0 0 var(--focus)}
+.row .n{color:var(--muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .bar{position:absolute;left:40px;right:8px;bottom:4px;height:3px;border-radius:2px;background:var(--line)}
+.row .bar i{display:block;height:100%;width:var(--w);border-radius:2px;background:var(--c)}
+.src{margin:0;color:var(--muted);font-size:11.5px;line-height:1.5}
+
+/* stage */
+.stage{grid-area:stage;position:relative;min-height:0;min-width:0;border-radius:16px;overflow:hidden;
+  border:1px solid var(--line);background:radial-gradient(120% 90% at 50% 42%,#14204a 0%,#0a1230 55%,#060a19 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-3px}
+.btn{font-weight:500;font-size:12.5px;background:rgba(10,17,42,.74);border:1px solid var(--line);border-radius:10px;
+  padding:7px 11px;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.btn:hover{border-color:var(--line-strong);background:rgba(22,34,77,.88)}
+.chips{position:absolute;top:14px;left:14px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;max-width:calc(100% - 28px)}
+.tools{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.tools .btn{width:40px;height:40px;padding:0;font-size:19px;line-height:1}
+.legend{position:absolute;left:14px;bottom:14px;z-index:2;width:min(270px,calc(100% - 28px - 52px));
+  padding:10px 14px 6px;background:rgba(10,17,42,.74);border:1px solid var(--line);border-radius:12px;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.legend b{display:block;font-weight:500;font-size:12px;margin-bottom:7px}
+.scale{height:8px;border-radius:4px;background:var(--ramp)}
+.ticks{position:relative;height:18px;margin-top:5px;font-size:11px;color:var(--muted)}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ticks span.l{transform:none}
+.ticks span.r{transform:translateX(-100%)}
+.tip{position:absolute;z-index:4;pointer-events:none;padding:6px 10px;background:rgba(7,12,28,.94);
+  border:1px solid var(--line-strong);border-radius:8px;font-size:12.5px;white-space:nowrap}
+.tip b{font-weight:600;margin-right:8px}
+.tip span{color:var(--muted);font-variant-numeric:tabular-nums}
+.status{position:absolute;inset:0;z-index:3;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:14px;pointer-events:none}
+.status[hidden]{display:none}
+
+/* card */
+.card{grid-area:stage;z-index:3;align-self:start;justify-self:end;margin:14px;width:min(340px,calc(100% - 28px));max-height:calc(100% - 28px);overflow:auto;
+  background:rgba(14,22,48,.92);border:1px solid var(--line);border-radius:14px;padding:16px 16px 10px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.name{font:600 18px/1.2 var(--f-display);letter-spacing:-.01em;margin:0;text-wrap:balance}
+.sub{margin:5px 0 12px;color:var(--muted);font-size:12.5px}
+.x{flex:none;width:30px;height:30px;margin:-4px -6px 0 0;border:0;border-radius:8px;background:none;font-size:20px;line-height:1;cursor:pointer;color:var(--muted)}
+.x:hover{background:var(--surface-2);color:var(--fg)}
+.facts{margin:0}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto 42px;gap:10px;align-items:baseline;padding:7px 8px;border-radius:8px}
+.f + .f{border-top:1px solid var(--line)}
+.f.cur{background:rgba(79,124,255,.14);border-top-color:transparent}
+.f.cur + .f{border-top-color:transparent}
+.f dt{color:var(--muted);font-size:12.5px}
+.f dd{margin:0;font-variant-numeric:tabular-nums;font-size:13px;text-align:right}
+.f .rk{color:var(--muted);font-size:12px}
+
+
+/* tabs, puzzles, places */
+.brand-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+.brand-row h1{margin:0}
+.langsw{display:flex;flex:none;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.langsw button{padding:6px 10px;border:0;background:none;cursor:pointer;font-weight:600;font-size:12px;letter-spacing:.04em;color:var(--muted)}
+.langsw button:hover{color:var(--fg)}
+.langsw button[aria-pressed="true"]{background:var(--surface-2);color:var(--fg)}
+a.btn{display:inline-block;text-decoration:none;color:var(--fg)}
+.pz-topics{display:flex;flex-wrap:wrap;gap:6px}
+.pz-topic{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:none;cursor:pointer;font-size:12px;color:var(--muted)}
+.pz-topic:hover{color:var(--fg);border-color:var(--line-strong)}
+.pz-topic[aria-pressed="true"]{background:var(--surface-2);border-color:var(--line-strong);color:var(--fg)}
+.pz-form{display:flex;gap:8px}
+.pz-in{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--fg);font:inherit;font-size:16px}
+.pz-in::placeholder{color:var(--muted)}
+.pz-form .btn{flex:none}
+
+@media (min-width:1000px){.chips{max-width:calc(100% - 400px)}}
+
+.tabs{display:flex;gap:4px;padding:3px;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px}
+.tab{flex:1;padding:7px 10px;border:1px solid transparent;border-radius:8px;background:none;cursor:pointer;font-weight:500;font-size:13px;color:var(--muted)}
+.tab:hover{color:var(--fg)}
+.tab[aria-selected="true"]{background:var(--surface-2);border-color:var(--line-strong);color:var(--fg)}
+.tab .sc{margin-left:4px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.puz{flex:1;min-height:0;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.pz-meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px}
+.pz-kind{letter-spacing:.09em;text-transform:uppercase;font-weight:500}
+.pz-clue{font-size:30px;line-height:1.3;letter-spacing:.1em;padding:14px 10px;text-align:center;border:1px dashed var(--line-strong);border-radius:12px;overflow-wrap:anywhere}
+.pz-q{margin:0;font-size:14.5px;line-height:1.5}
+.pz-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pz-opt{padding:10px 8px;border:1px solid var(--line);border-radius:10px;background:none;cursor:pointer;font-weight:500;font-size:13.5px;text-align:center}
+.pz-opt:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface-2)}
+.pz-opt:disabled{cursor:default;color:var(--muted)}
+.pz-opt.ok{background:rgba(95,211,154,.18);border-color:var(--ok);color:var(--fg)}
+.pz-opt.bad{background:rgba(232,124,124,.16);border-color:var(--bad);color:var(--fg)}
+.pz-fb{padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
+.pz-fb b.ok{color:var(--ok)} .pz-fb b.bad{color:var(--bad)}
+.pz-act{display:flex;gap:8px;flex-wrap:wrap}
+.pz-end{display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:6px 2px}
+.pz-end b{font:600 18px/1.2 var(--f-display)}
+.pz-end p{margin:0;color:var(--muted)}
+.blurb{margin:0 0 4px;font-size:13.5px;line-height:1.5}
+.ph{font:500 11px/1 var(--f-body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+.places{list-style:none;margin:0 0 4px;padding:0}
+.places li + li{border-top:1px solid var(--line)}
+.place{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:8px;border-radius:8px;color:inherit;text-decoration:none}
+.place:hover{background:var(--surface-2)}
+.pn{font-weight:500;font-size:13.5px}
+.pd{grid-column:1;color:var(--muted);font-size:12.5px;line-height:1.4}
+.pl{grid-column:2;grid-row:1 / span 2;align-self:center;color:var(--focus);font-size:12.5px;white-space:nowrap}
+.card .ph + .facts{margin-top:0}
+
+@media (max-width:999px){
+  html,body{height:auto}
+  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"stage" "card" "panel"}
+  .stage{height:520px;height:min(68svh,640px);min-height:380px}
+  .card{grid-area:card;align-self:stretch;justify-self:stretch;margin:0;width:auto;max-height:none;background:var(--surface)}
+  .rank{overflow:visible;margin:0;padding:0}
+  .puz{overflow:visible}
+}
+@media (max-width:420px){
+  .brand h1{font-size:20px}
+  .chips .btn{padding:6px 9px}
+}
+</style>
+
+<div class="app">
+  <aside class="panel" data-i18n-aria="panelAria" aria-label="Управление глобусом">
+    <div class="brand">
+      <div class="brand-row">
+        <h1 data-i18n="title">Глобус англоязычных стран</h1>
+        <div class="langsw" role="group" aria-label="Язык / Language">
+          <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+          <button type="button" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
+      <p data-i18n="intro">Каждый регион вытянут вверх по выбранному показателю. Тяните глобус, колесом мыши меняйте масштаб, нажимайте на регионы.</p>
+    </div>
+    <div>
+      <h2 id="ind-h" data-i18n="indLabel">Показатель</h2>
+      <div class="ind" id="ind" role="radiogroup" aria-labelledby="ind-h"></div>
+    </div>
+    <div class="tabs" role="tablist" data-i18n-aria="tabsAria" aria-label="Разделы панели">
+      <button class="tab" type="button" role="tab" id="tab-rank" aria-selected="true" aria-controls="pane-rank"><span data-i18n="tabRank">Рейтинг</span></button>
+      <button class="tab" type="button" role="tab" id="tab-puz" aria-selected="false" aria-controls="pane-puz"><span data-i18n="tabPuz">Загадки</span><span class="sc" id="sc"></span></button>
+    </div>
+    <section class="rank-wrap" id="pane-rank" role="tabpanel" aria-labelledby="tab-rank">
+      <ol class="rank" id="rank"></ol>
+    </section>
+    <section class="puz" id="pane-puz" role="tabpanel" aria-labelledby="tab-puz" hidden></section>
+    <p class="src" data-i18n="src">США: перепись населения 2020, площадь общая, вместе с водой, плотность считается по ней. Канада, Австралия, Новая Зеландия и Великобритания: округлённые данные. Высота и цвет регионов считаются внутри своей страны, поэтому шкала и рейтинг меняются вместе со страной. Фотографии открываются в новой вкладке по ссылке «Фото».</p>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="gl" tabindex="0" role="img" data-i18n-aria="canvasAria" aria-label="Интерактивный 3D-глобус США."></canvas>
+    <div class="chips" role="group" data-i18n-aria="chipsAria" aria-label="Быстрый переход">
+      <button class="btn" type="button" data-view="us" data-i18n="chipUS">США</button>
+      <button class="btn" type="button" data-view="ak" data-i18n="chipAK">Аляска</button>
+      <button class="btn" type="button" data-view="hi" data-i18n="chipHI">Гавайи</button>
+      <button class="btn" type="button" data-view="ca" data-i18n="chipCA">Канада</button>
+      <button class="btn" type="button" data-view="au" data-i18n="chipAU">Австралия</button>
+      <button class="btn" type="button" data-view="nz" data-i18n="chipNZ">Новая Зеландия</button>
+      <button class="btn" type="button" data-view="uk" data-i18n="chipUK">Великобритания</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="tools">
+      <button class="btn" type="button" id="zin" data-i18n-aria="zin" aria-label="Приблизить">+</button>
+      <button class="btn" type="button" id="zout" data-i18n-aria="zout" aria-label="Отдалить">&minus;</button>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="status" id="status" role="status">Загружаю карту штатов…</div>
+  </main>
+
+  <section class="card" id="card" aria-live="polite"></section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+const DATA = {"states":[{"id":"AL","ru":"Алабама","en":"Alabama","cap":"Монтгомери","year":1819,"order":22,"pop":5024279,"area":52420,"blurb":"Штат на юге, который называют «Сердцем Дикси»: хлопковые поля, музыка и важные страницы борьбы за гражданские права.","places":[["Космический центр в Хантсвилле","Музей ракет, включая огромную «Сатурн-5»","U.S. Space and Rocket Center Huntsville","U.S. Space and Rocket Center, Huntsville","A rocket museum, including a giant Saturn V"],["Мост Эдмунда Петтуса, Сельма","Здесь в 1965 году шёл марш за избирательные права","Edmund Pettus Bridge Selma","Edmund Pettus Bridge, Selma","Where the 1965 voting rights march took place"],["Пляжи Галф-Шорс","Белый песок на побережье Мексиканского залива","Gulf Shores Alabama beach","Gulf Shores beaches","White sand on the Gulf of Mexico"]],"capEn":"Montgomery","blurbEn":"A Southern state nicknamed the Heart of Dixie: cotton fields, music, and key chapters of the civil rights movement."},{"id":"AK","ru":"Аляска","en":"Alaska","cap":"Джуно","year":1959,"order":49,"pop":733391,"area":665384,"blurb":"Самый большой штат: ледники, горы, северное сияние и медведи. Его купили у России в 1867 году.","places":[["Денали","Высочайшая гора Северной Америки, 6190 м","Denali mountain Alaska","Denali","The tallest mountain in North America, 6,190 m"],["Ледник Менденхолла","Голубой лёд рядом со столицей штата","Mendenhall Glacier Juneau","Mendenhall Glacier","Blue ice right next to the state capital"],["Водопад Брукс, парк Катмай","Бурые медведи ловят лосось прямо в реке","Brooks Falls Katmai bears","Brooks Falls, Katmai","Brown bears catch salmon right in the river"]],"capEn":"Juneau","blurbEn":"The biggest state: glaciers, mountains, northern lights and bears. It was bought from Russia in 1867."},{"id":"AZ","ru":"Аризона","en":"Arizona","cap":"Финикс","year":1912,"order":48,"pop":7151502,"area":113990,"blurb":"Штат пустынь и каньонов: гигантские кактусы сагуаро, красные скалы и земли индейцев навахо.","places":[["Гранд-Каньон","Пропасть длиной около 450 км и глубиной до 1,8 км","Grand Canyon National Park","Grand Canyon","A gorge about 450 km long and up to 1.8 km deep"],["Каньон Антилопы","Узкий каньон со световыми лучами, у города Пейдж","Antelope Canyon Page Arizona","Antelope Canyon","A narrow slot canyon with beams of light, near Page"],["Монумент-Вэлли","Красные скалы-столбы на границе с Ютой","Monument Valley","Monument Valley","Red rock towers on the border with Utah"]],"capEn":"Phoenix","blurbEn":"A state of deserts and canyons: giant saguaro cacti, red rocks and Navajo lands."},{"id":"AR","ru":"Арканзас","en":"Arkansas","cap":"Литл-Рок","year":1836,"order":25,"pop":3011524,"area":53179,"blurb":"«Природный штат»: горы Озарк, горячие источники и единственное место, где туристы ищут алмазы и оставляют находки себе.","places":[["Парк «Кратер алмазов»","Алмазы можно искать прямо на вспаханном поле","Crater of Diamonds State Park","Crater of Diamonds State Park","You can search for diamonds in a plowed field"],["Горячие источники","Парк с термальными водами в центре города","Hot Springs National Park Arkansas","Hot Springs","A national park with thermal water in the middle of a city"],["Центральная школа Литл-Рока","Школа, куда в 1957 году впервые пришли чернокожие ученики","Little Rock Central High School","Little Rock Central High School","Where nine Black students integrated the school in 1957"]],"capEn":"Little Rock","blurbEn":"The Natural State: Ozark mountains, hot springs and the only place in the U.S. where visitors dig for diamonds and keep what they find."},{"id":"CA","ru":"Калифорния","en":"California","cap":"Сакраменто","year":1850,"order":31,"pop":39538223,"area":163695,"blurb":"Самый населённый штат: Голливуд, Кремниевая долина, гигантские секвойи и побережье Тихого океана.","places":[["Мост Золотые Ворота","Красный висячий мост в Сан-Франциско","Golden Gate Bridge San Francisco","Golden Gate Bridge","The red suspension bridge in San Francisco"],["Йосемити","Скалы Эль-Капитан и Хаф-Доум, высокие водопады","Yosemite National Park","Yosemite","El Capitan, Half Dome and tall waterfalls"],["Голливудский знак","Белые буквы на холме над Лос-Анджелесом","Hollywood Sign Los Angeles","Hollywood Sign","White letters on a hill above Los Angeles"]],"capEn":"Sacramento","blurbEn":"The most populous state: Hollywood, Silicon Valley, giant sequoias and the Pacific coast."},{"id":"CO","ru":"Колорадо","en":"Colorado","cap":"Денвер","year":1876,"order":38,"pop":5773714,"area":104094,"blurb":"Штат Скалистых гор: лыжные курорты и около шестидесяти вершин выше 4000 метров.","places":[["Парк Роки-Маунтин","Высокогорные тропы, лоси и альпийские луга","Rocky Mountain National Park","Rocky Mountain National Park","High mountain trails, elk and alpine meadows"],["Меса-Верде","Древние дома индейцев, вырубленные в скалах","Mesa Verde cliff dwellings","Mesa Verde","Ancient homes carved into cliffs"],["Амфитеатр Ред-Рокс","Концертная площадка среди красных скал","Red Rocks Amphitheatre Colorado","Red Rocks Amphitheatre","A concert venue between red sandstone rocks"]],"capEn":"Denver","blurbEn":"The Rocky Mountain state: ski resorts and dozens of peaks above 4,000 meters."},{"id":"CT","ru":"Коннектикут","en":"Connecticut","cap":"Хартфорд","year":1788,"order":5,"pop":3605944,"area":5543,"blurb":"Один из первых штатов: тихие городки Новой Англии, золотая осень и Йельский университет.","places":[["Йельский университет","Один из старейших вузов страны, Нью-Хейвен","Yale University campus New Haven","Yale University","One of the oldest universities in the country, in New Haven"],["Морской музей в Мистике","Парусные корабли XIX века прямо на воде","Mystic Seaport Museum","Mystic Seaport Museum","19th-century sailing ships right on the water"],["Замок Джиллетт","Каменный «замок» над рекой Коннектикут","Gillette Castle State Park","Gillette Castle","A stone castle above the Connecticut River"]],"capEn":"Hartford","blurbEn":"One of the first states: quiet New England towns, golden autumns and Yale University."},{"id":"DE","ru":"Делавэр","en":"Delaware","cap":"Довер","year":1787,"order":1,"pop":989948,"area":2489,"blurb":"Первый штат США: именно он первым принял Конституцию в 1787 году. Маленький, но с красивыми пляжами.","places":[["Рехобот-Бич","Курортный городок с деревянным променадом","Rehoboth Beach Delaware","Rehoboth Beach","A resort town with a wooden boardwalk"],["Площадь Грин в Довере","Центр столицы штата с историческими зданиями","The Green Dover Delaware","The Green, Dover","The heart of the state capital, with historic buildings"],["Усадьба Уинтертур","Огромный дом-музей среди садов","Winterthur Museum Delaware","Winterthur","A huge house museum surrounded by gardens"]],"capEn":"Dover","blurbEn":"The First State: it was the first to ratify the Constitution, in 1787. Small, with lovely beaches."},{"id":"DC","ru":"Округ Колумбия","en":"District of Columbia","cap":"Вашингтон","year":null,"order":null,"pop":689545,"area":68,"blurb":"Столица США, которая не входит ни в один штат: здесь работают президент и Конгресс, а главные музеи бесплатные.","places":[["Мемориал Линкольна","Памятник 16-му президенту у длинного пруда","Lincoln Memorial Washington DC","Lincoln Memorial","A monument to the 16th president beside a long reflecting pool"],["Капитолий","Здание Конгресса США на холме","United States Capitol","U.S. Capitol","The Congress building on its hill"],["Монумент Вашингтону","Белый обелиск высотой 169 м","Washington Monument","Washington Monument","A white obelisk 169 m tall"]],"capEn":"Washington","blurbEn":"The U.S. capital, which is not part of any state: the president and Congress work here, and the main museums are free."},{"id":"FL","ru":"Флорида","en":"Florida","cap":"Таллахасси","year":1845,"order":27,"pop":21538187,"area":65758,"blurb":"«Солнечный штат»: пляжи, пальмы, парки Диснея и космодром на мысе Канаверал.","places":[["Космический центр Кеннеди","Отсюда летали «Аполлоны» и шаттлы","Kennedy Space Center","Kennedy Space Center","Where the Apollo missions and the shuttles launched"],["Уолт Дисней Уорлд","Огромный курорт с парками в Орландо","Walt Disney World Orlando","Walt Disney World","A huge resort with parks near Orlando"],["Эверглейдс","Болота с аллигаторами и цаплями","Everglades National Park","Everglades","Wetlands with alligators and herons"]],"capEn":"Tallahassee","blurbEn":"The Sunshine State: beaches, palm trees, Disney parks and the Cape Canaveral spaceport."},{"id":"GA","ru":"Джорджия","en":"Georgia","cap":"Атланта","year":1788,"order":4,"pop":10711908,"area":59425,"blurb":"Штат персиков: здесь родился Мартин Лютер Кинг и появилась Coca-Cola, а Атланта стала главным городом юга.","places":[["Мир Coca-Cola, Атланта","Музей с историей знаменитого напитка","World of Coca-Cola Atlanta","World of Coca-Cola, Atlanta","A museum about the famous drink"],["Гора Стоун-Маунтин","Гранитный купол с гигантским барельефом","Stone Mountain Georgia","Stone Mountain","A granite dome with a giant carving"],["Саванна","Старый город с площадями и дубами во мху","Savannah Georgia Forsyth Park","Savannah","An old city of squares and oaks draped in moss"]],"capEn":"Atlanta","blurbEn":"The Peach State: Martin Luther King Jr. was born here, Coca-Cola began here, and Atlanta became the capital of the South."},{"id":"HI","ru":"Гавайи","en":"Hawaii","cap":"Гонолулу","year":1959,"order":50,"pop":1455271,"area":10932,"blurb":"Единственный штат, который целиком стоит на островах: вулканы, сёрфинг и гавайская культура.","places":[["Вулкан Килауэа","Действующий вулкан на Большом острове","Kilauea volcano Hawaii","Kilauea volcano","An active volcano on the Big Island"],["Перл-Харбор","Мемориал на месте нападения 1941 года","Pearl Harbor National Memorial","Pearl Harbor","A memorial at the site of the 1941 attack"],["Пляж Вайкики","Знаменитое место для сёрфинга в Гонолулу","Waikiki Beach Honolulu","Waikiki Beach","A famous surfing spot in Honolulu"]],"capEn":"Honolulu","blurbEn":"The only state made up entirely of islands: volcanoes, surfing and Hawaiian culture."},{"id":"ID","ru":"Айдахо","en":"Idaho","cap":"Бойсе","year":1890,"order":43,"pop":1839106,"area":83569,"blurb":"Штат диких мест: горные реки, леса и поля, где растёт знаменитая картошка.","places":[["Кратеры Луны","Чёрные лавовые поля, как на другой планете","Craters of the Moon National Monument","Craters of the Moon","Black lava fields that look like another planet"],["Горы Сотут","Зубчатые вершины и холодные озёра","Sawtooth Mountains Idaho","Sawtooth Mountains","Jagged peaks and cold lakes"],["Водопад Шошони","Падает с высоты около 65 м, выше Ниагарского","Shoshone Falls Idaho","Shoshone Falls","About 65 m high, taller than Niagara"]],"capEn":"Boise","blurbEn":"A state of wild places: mountain rivers, forests and the fields where the famous potatoes grow."},{"id":"IL","ru":"Иллинойс","en":"Illinois","cap":"Спрингфилд","year":1818,"order":21,"pop":12812508,"area":57914,"blurb":"Штат Чикаго: небоскрёбы, джаз и блюз, а ещё пицца в глубокой форме.","places":[["Облачные ворота","Зеркальная «фасолина» в Миллениум-парке","Cloud Gate Chicago","Cloud Gate","The mirrored bean in Millennium Park"],["Уиллис-тауэр","Небоскрёб со стеклянными балконами","Willis Tower Skydeck Chicago","Willis Tower","A skyscraper with glass balconies"],["Музей Линкольна, Спрингфилд","Библиотека и музей 16-го президента","Abraham Lincoln Presidential Library Springfield","Lincoln Presidential Library, Springfield","A library and museum of the 16th president"]],"capEn":"Springfield","blurbEn":"Chicago's state: skyscrapers, jazz and blues, and deep-dish pizza."},{"id":"IN","ru":"Индиана","en":"Indiana","cap":"Индианаполис","year":1816,"order":19,"pop":6785528,"area":36420,"blurb":"Штат автогонок: в Индианаполисе каждый год проходит «Индианаполис 500».","places":[["Автодром Индианаполис","Трасса знаменитых гонок","Indianapolis Motor Speedway","Indianapolis Motor Speedway","The track of the famous race"],["Дюны озера Мичиган","Песчаные холмы на берегу озера","Indiana Dunes National Park","Indiana Dunes","Sand hills on the shore of Lake Michigan"],["Детский музей Индианаполиса","Один из крупнейших детских музеев мира","Children's Museum of Indianapolis","Children's Museum of Indianapolis","One of the largest children's museums in the world"]],"capEn":"Indianapolis","blurbEn":"The racing state: the Indianapolis 500 takes place in Indianapolis every year."},{"id":"IA","ru":"Айова","en":"Iowa","cap":"Де-Мойн","year":1846,"order":29,"pop":3190369,"area":56273,"blurb":"Кукурузный штат: бескрайние поля, фермы и ярмарка, где из масла лепят корову.","places":[["Ярмарка штата Айова","Знаменитая корова из сливочного масла","Iowa State Fair butter cow","Iowa State Fair","The famous butter cow"],["Крытые мосты округа Мадисон","Старые деревянные мосты из известной книги и фильма","Covered Bridges of Madison County Iowa","Covered bridges of Madison County","Old wooden bridges from a well-known book and film"],["«Поле грёз», Дайерсвилл","Бейсбольное поле из фильма среди кукурузы","Field of Dreams Dyersville","Field of Dreams, Dyersville","The baseball field from the film, among cornfields"]],"capEn":"Des Moines","blurbEn":"The corn state: endless fields, farms and a fair where a cow is sculpted from butter."},{"id":"KS","ru":"Канзас","en":"Kansas","cap":"Топика","year":1861,"order":34,"pop":2937880,"area":82278,"blurb":"Штат равнин и пшеничных полей. Отсюда родом героиня «Волшебника страны Оз» Дороти.","places":[["Музей страны Оз, Уомего","Коллекция вещей из сказки","Oz Museum Wamego Kansas","Oz Museum, Wamego","A collection of things from the story"],["Холмы Флинт-Хиллс","Одна из последних больших высокотравных прерий","Flint Hills Kansas tallgrass prairie","Flint Hills","One of the last large tallgrass prairies"],["Космосфера, Хатчинсон","Музей космонавтики с настоящими ракетами","Cosmosphere Hutchinson Kansas","Cosmosphere, Hutchinson","A space museum with real rockets"]],"capEn":"Topeka","blurbEn":"A state of plains and wheat fields. Dorothy from The Wizard of Oz is from here."},{"id":"KY","ru":"Кентукки","en":"Kentucky","cap":"Франкфорт","year":1792,"order":15,"pop":4505836,"area":40408,"blurb":"Родина бурбона, скачек «Кентукки-Дерби» и жареной курицы KFC.","places":[["Черчилл-Даунс, Луисвилл","Ипподром, где проходит Кентукки-Дерби","Churchill Downs Louisville","Churchill Downs, Louisville","The racetrack of the Kentucky Derby"],["Мамонтова пещера","Одна из самых длинных пещерных систем мира","Mammoth Cave National Park","Mammoth Cave","One of the longest cave systems in the world"],["Бурбонная тропа","Дегустационный маршрут по винокурням","Kentucky Bourbon Trail distillery","Bourbon Trail","A tasting route through distilleries"]],"capEn":"Frankfort","blurbEn":"Home of bourbon, the Kentucky Derby horse race and fried chicken from KFC."},{"id":"LA","ru":"Луизиана","en":"Louisiana","cap":"Батон-Руж","year":1812,"order":18,"pop":4657757,"area":52378,"blurb":"Штат джаза и креольской кухни, где в Новом Орлеане проходит карнавал Марди Гра.","places":[["Французский квартал","Балконы с коваными решётками и живая музыка","French Quarter New Orleans","French Quarter","Wrought-iron balconies and live music"],["Болота Атчафалайя","Крупные болота с аллигаторами и цаплями","Atchafalaya Basin Louisiana","Atchafalaya Basin","A huge swamp with alligators and herons"],["Площадь Джексон-сквер","Собор Сен-Луис и уличные художники","Jackson Square New Orleans","Jackson Square","St. Louis Cathedral and street artists"]],"capEn":"Baton Rouge","blurbEn":"The state of jazz and Creole food, where New Orleans holds the Mardi Gras carnival."},{"id":"ME","ru":"Мэн","en":"Maine","cap":"Огаста","year":1820,"order":23,"pop":1362359,"area":35380,"blurb":"Скалистое побережье, маяки и лобстеры. Осенью и зимой с горы Кадиллак первыми в стране видят рассвет.","places":[["Маяк Портленд-Хед","Один из самых известных маяков США","Portland Head Light Maine","Portland Head Light","One of the best-known lighthouses in the U.S."],["Парк Акадия","Гранитные берега и тропы у океана","Acadia National Park","Acadia National Park","Granite shores and trails by the ocean"],["Гора Катадин","Северный конец Аппалачской тропы","Mount Katahdin Baxter State Park","Mount Katahdin","The northern end of the Appalachian Trail"]],"capEn":"Augusta","blurbEn":"A rocky coast, lighthouses and lobsters. For part of the year the first sunrise in the country is seen from Cadillac Mountain."},{"id":"MD","ru":"Мэриленд","en":"Maryland","cap":"Аннаполис","year":1788,"order":7,"pop":6177224,"area":12406,"blurb":"Штат Чесапикского залива: голубые крабы, порты и военно-морская академия.","places":[["Военно-морская академия, Аннаполис","Здесь учат будущих офицеров флота","United States Naval Academy Annapolis","Naval Academy, Annapolis","Where future navy officers train"],["Внутренняя гавань Балтимора","Набережная с кораблями и музеями","Baltimore Inner Harbor","Baltimore Inner Harbor","A waterfront with ships and museums"],["Форт Макгенри","Его обстрел вдохновил слова гимна США","Fort McHenry Baltimore","Fort McHenry","Its bombardment inspired the words of the national anthem"]],"capEn":"Annapolis","blurbEn":"The Chesapeake Bay state: blue crabs, ports and the U.S. Naval Academy."},{"id":"MA","ru":"Массачусетс","en":"Massachusetts","cap":"Бостон","year":1788,"order":6,"pop":7029917,"area":10554,"blurb":"Колыбель американской революции: Бостон, Гарвард и пилигримы, высадившиеся в 1620 году.","places":[["Тропа Свободы, Бостон","Красная линия по историческим местам","Freedom Trail Boston","Freedom Trail, Boston","A red line through historic sites"],["Гарвардский университет","Самый старый вуз страны, основан в 1636 году","Harvard University Cambridge","Harvard University","The oldest university in the country, founded in 1636"],["Плимутская скала","Камень, связанный с высадкой пилигримов","Plymouth Rock Massachusetts","Plymouth Rock","A stone linked to the Pilgrims' landing"]],"capEn":"Boston","blurbEn":"The cradle of the American Revolution: Boston, Harvard and the Pilgrims who landed in 1620."},{"id":"MI","ru":"Мичиган","en":"Michigan","cap":"Лансинг","year":1837,"order":26,"pop":10077331,"area":96714,"blurb":"Штат Великих озёр и автомобилей: Детройт называют Моторным городом.","places":[["Остров Макино","Остров, где нет автомобилей, только лошади и велосипеды","Mackinac Island Michigan","Mackinac Island","An island with no cars, only horses and bikes"],["Дюны Слипинг-Беар","Высокие песчаные холмы над озером Мичиган","Sleeping Bear Dunes National Lakeshore","Sleeping Bear Dunes","Tall sand hills above Lake Michigan"],["Музей Генри Форда","Первые автомобили и история изобретений","The Henry Ford Museum Dearborn","The Henry Ford Museum","Early cars and the history of inventions"]],"capEn":"Lansing","blurbEn":"The state of the Great Lakes and automobiles: Detroit is called the Motor City."},{"id":"MN","ru":"Миннесота","en":"Minnesota","cap":"Сент-Пол","year":1858,"order":32,"pop":5706494,"area":86936,"blurb":"«Страна десяти тысяч озёр»: леса, холодные зимы и исток реки Миссисипи.","places":[["Озеро Итаска","Здесь начинается река Миссисипи","Lake Itasca Mississippi headwaters","Lake Itasca","Where the Mississippi River begins"],["Молл Америки","Один из самых больших торговых центров страны","Mall of America Bloomington","Mall of America","One of the biggest shopping malls in the country"],["Сад скульптур, Миннеаполис","Ложка с вишенкой, знак города","Spoonbridge and Cherry Minneapolis","Minneapolis Sculpture Garden","The spoon with a cherry, a symbol of the city"]],"capEn":"Saint Paul","blurbEn":"The Land of 10,000 Lakes: forests, cold winters and the source of the Mississippi River."},{"id":"MS","ru":"Миссисипи","en":"Mississippi","cap":"Джексон","year":1817,"order":20,"pop":2961279,"area":48432,"blurb":"Родина блюза: река Миссисипи, хлопковые равнины дельты и южное гостеприимство.","places":[["Музей блюза в Кларксдейле","Рассказывает о музыке дельты Миссисипи","Delta Blues Museum Clarksdale","Delta Blues Museum, Clarksdale","Tells the story of the music of the Delta"],["Тропа Натчез","Старая дорога через леса и поля","Natchez Trace Parkway","Natchez Trace","An old road through forests and fields"],["Парк Виксберг","Место одной из главных битв Гражданской войны","Vicksburg National Military Park","Vicksburg National Military Park","Site of a key battle of the Civil War"]],"capEn":"Jackson","blurbEn":"The birthplace of the blues: the Mississippi River, cotton plains of the Delta and Southern hospitality."},{"id":"MO","ru":"Миссури","en":"Missouri","cap":"Джефферсон-Сити","year":1821,"order":24,"pop":6154913,"area":69707,"blurb":"Штат «Ворота на Запад»: арка в Сент-Луисе и две великие реки, Миссури и Миссисипи.","places":[["Арка Гейтвей, Сент-Луис","Самая высокая арка мира, 192 м","Gateway Arch St. Louis","Gateway Arch, St. Louis","The tallest arch in the world, 192 m"],["Озеро Озарк","Большое озеро с летними курортами","Lake of the Ozarks Missouri","Lake of the Ozarks","A big lake with summer resorts"],["Дом детства Марка Твена","Ганнибал, где вырос автор «Тома Сойера»","Mark Twain Boyhood Home Hannibal","Mark Twain Boyhood Home, Hannibal","Where the author of Tom Sawyer grew up"]],"capEn":"Jefferson City","blurbEn":"The Gateway to the West: the arch in St. Louis and two great rivers, the Missouri and the Mississippi."},{"id":"MT","ru":"Монтана","en":"Montana","cap":"Хелена","year":1889,"order":41,"pop":1084225,"area":147040,"blurb":"«Штат большого неба»: широкие горизонты, ковбои, горы и дикая природа.","places":[["Парк Глейшер","Ледниковые горы и дорога Going-to-the-Sun","Glacier National Park Montana","Glacier National Park","Glacial mountains and the Going-to-the-Sun Road"],["Йеллоустон","Часть первого нацпарка мира лежит в Монтане","Yellowstone National Park","Yellowstone","Part of the world's first national park lies in Montana"],["Поле Литтл-Бигхорн","Место знаменитой битвы 1876 года","Little Bighorn Battlefield","Little Bighorn Battlefield","Site of the famous 1876 battle"]],"capEn":"Helena","blurbEn":"The Big Sky state: wide horizons, cowboys, mountains and wild nature."},{"id":"NE","ru":"Небраска","en":"Nebraska","cap":"Линкольн","year":1867,"order":37,"pop":1961504,"area":77348,"blurb":"Штат прерий и пути переселенцев на Запад: поля, пастбища и бескрайнее небо.","places":[["Скала Часовня","Каменный столб, ориентир для фургонов переселенцев","Chimney Rock Nebraska","Chimney Rock","A rock pillar that guided settlers' wagons"],["Карнхендж","Копия Стоунхенджа из старых автомобилей","Carhenge Alliance Nebraska","Carhenge","A copy of Stonehenge built from old cars"],["Зоопарк Генри Дурли, Омаха","Один из лучших зоопарков страны","Henry Doorly Zoo Omaha","Henry Doorly Zoo, Omaha","One of the best zoos in the country"]],"capEn":"Lincoln","blurbEn":"A state of prairies and the settlers' trail west: fields, pastures and endless sky."},{"id":"NV","ru":"Невада","en":"Nevada","cap":"Карсон-Сити","year":1864,"order":36,"pop":3104614,"area":110572,"blurb":"Пустыня, казино Лас-Вегаса и горное озеро Тахо.","places":[["Лас-Вегас-Стрип","Улица казино и огромных вывесок","Las Vegas Strip","Las Vegas Strip","A street of casinos and huge signs"],["Плотина Гувера","Бетонная плотина на реке Колорадо","Hoover Dam","Hoover Dam","A concrete dam on the Colorado River"],["Озеро Тахо","Прозрачное горное озеро на границе с Калифорнией","Lake Tahoe","Lake Tahoe","A clear mountain lake on the California border"]],"capEn":"Carson City","blurbEn":"Desert, the casinos of Las Vegas and the mountain Lake Tahoe."},{"id":"NH","ru":"Нью-Гэмпшир","en":"New Hampshire","cap":"Конкорд","year":1788,"order":9,"pop":1377529,"area":9349,"blurb":"Девиз штата: «Живи свободным или умри». Белые горы, золотая осень и первые президентские праймериз.","places":[["Гора Вашингтон","Самая высокая гора Северо-Востока, 1917 м","Mount Washington New Hampshire","Mount Washington","The highest mountain in the Northeast, 1,917 m"],["Озеро Виннипесоки","Большое озеро с сотнями островов","Lake Winnipesaukee","Lake Winnipesaukee","A large lake with hundreds of islands"],["Ущелье Флюм","Деревянные мостки над скальной щелью","Flume Gorge Franconia Notch","Flume Gorge","Wooden walkways above a rock cleft"]],"capEn":"Concord","blurbEn":"The state motto is Live Free or Die. White Mountains, golden autumns and the first presidential primary."},{"id":"NJ","ru":"Нью-Джерси","en":"New Jersey","cap":"Трентон","year":1787,"order":3,"pop":9288994,"area":8723,"blurb":"Самый густонаселённый штат США: побережье, Атлантик-Сити и вид на Нью-Йорк.","places":[["Побережье Джерси-Шор","Пляжи с деревянными набережными","Jersey Shore beach boardwalk","Jersey Shore","Beaches with wooden boardwalks"],["Атлантик-Сити","Набережная и казино на берегу океана","Atlantic City boardwalk","Atlantic City","A boardwalk and casinos on the ocean"],["Кейп-Мей","Городок с яркими викторианскими домами","Cape May Victorian houses","Cape May","A town of bright Victorian houses"]],"capEn":"Trenton","blurbEn":"The most densely populated state: the shore, Atlantic City and views of New York."},{"id":"NM","ru":"Нью-Мексико","en":"New Mexico","cap":"Санта-Фе","year":1912,"order":47,"pop":2117522,"area":121590,"blurb":"«Земля очарования»: глинобитные дома, пустыня и древняя культура индейцев пуэбло.","places":[["Карлсбадские пещеры","Огромные подземные залы с каменными сосульками","Carlsbad Caverns National Park","Carlsbad Caverns","Huge underground halls with stone icicles"],["Белые пески","Дюны из белого гипса","White Sands National Park","White Sands","Dunes of white gypsum"],["Таос-Пуэбло","Жилой посёлок возрастом около тысячи лет","Taos Pueblo New Mexico","Taos Pueblo","A living village about a thousand years old"]],"capEn":"Santa Fe","blurbEn":"The Land of Enchantment: adobe houses, desert and the ancient culture of the Pueblo peoples."},{"id":"NY","ru":"Нью-Йорк","en":"New York","cap":"Олбани","year":1788,"order":11,"pop":20201249,"area":54555,"blurb":"Штат самого известного города страны, а ещё Ниагарского водопада, больших озёр и гор Катскилл.","places":[["Статуя Свободы","Подарок Франции, стоит на острове в гавани","Statue of Liberty New York","Statue of Liberty","A gift from France, on an island in the harbor"],["Центральный парк","Огромный парк среди небоскрёбов Манхэттена","Central Park New York","Central Park","A huge park among Manhattan's skyscrapers"],["Ниагарский водопад","Мощные водопады на границе с Канадой","Niagara Falls New York","Niagara Falls","Powerful waterfalls on the Canadian border"]],"capEn":"Albany","blurbEn":"The state of the country's best-known city, plus Niagara Falls, big lakes and the Catskill Mountains."},{"id":"NC","ru":"Северная Каролина","en":"North Carolina","cap":"Роли","year":1789,"order":12,"pop":10439388,"area":53819,"blurb":"Штат гор Аппалачи и Внешних отмелей, где в 1903 году братья Райт впервые поднялись в воздух на самолёте.","places":[["Мемориал братьев Райт, Китти-Хок","Место первого полёта","Wright Brothers National Memorial Kitty Hawk","Wright Brothers Memorial, Kitty Hawk","The site of the first flight"],["Маяк Кейп-Хатерас","Чёрно-белый спиральный маяк","Cape Hatteras Lighthouse","Cape Hatteras Lighthouse","A black-and-white spiral lighthouse"],["Усадьба Билтмор, Эшвилл","Крупнейший частный дом в США","Biltmore Estate Asheville","Biltmore Estate, Asheville","The largest private home in the U.S."]],"capEn":"Raleigh","blurbEn":"A state of the Appalachians and the Outer Banks, where the Wright brothers first flew an airplane in 1903."},{"id":"ND","ru":"Северная Дакота","en":"North Dakota","cap":"Бисмарк","year":1889,"order":39,"pop":779094,"area":70698,"blurb":"Просторные прерии, поля пшеницы и бизоны. Один из самых тихих штатов.","places":[["Парк Теодора Рузвельта","Бизоны и разноцветные холмы","Theodore Roosevelt National Park North Dakota","Theodore Roosevelt National Park","Bison and colorful hills"],["Сад мира","Парк на границе с Канадой","International Peace Garden North Dakota","International Peace Garden","A park on the Canadian border"],["Волшебное шоссе","Гигантские скульптуры вдоль дороги","Enchanted Highway North Dakota","Enchanted Highway","Giant sculptures along the road"]],"capEn":"Bismarck","blurbEn":"Wide prairies, wheat fields and bison. One of the quietest states."},{"id":"OH","ru":"Огайо","en":"Ohio","cap":"Колумбус","year":1803,"order":17,"pop":11799448,"area":44826,"blurb":"Штат изобретателей и аттракционов: здесь жили братья Райт, а в Кливленде работает Зал славы рок-н-ролла.","places":[["Зал славы рок-н-ролла, Кливленд","Музей истории рока","Rock and Roll Hall of Fame Cleveland","Rock and Roll Hall of Fame, Cleveland","A museum of rock history"],["Парк Седар-Пойнт","Американские горки мирового класса","Cedar Point Ohio roller coaster","Cedar Point","World-class roller coasters"],["Зал славы футбола, Кантон","Музей американского футбола","Pro Football Hall of Fame Canton","Pro Football Hall of Fame, Canton","A museum of American football"]],"capEn":"Columbus","blurbEn":"A state of inventors and amusement rides: the Wright brothers lived here, and Cleveland has the Rock and Roll Hall of Fame."},{"id":"OK","ru":"Оклахома","en":"Oklahoma","cap":"Оклахома-Сити","year":1907,"order":46,"pop":3959353,"area":69899,"blurb":"Штат равнин, ковбоев и родео, где много земель коренных народов.","places":[["Мемориал в Оклахома-Сити","Памятник жертвам теракта 1995 года","Oklahoma City National Memorial","Oklahoma City National Memorial","A memorial to the victims of the 1995 bombing"],["Музей Шоссе 66, Клинтон","История легендарной дороги Route 66","Oklahoma Route 66 Museum Clinton","Route 66 Museum, Clinton","The history of the legendary road"],["Парк Чикасо","Родники и озёра среди холмов","Chickasaw National Recreation Area","Chickasaw Recreation Area","Springs and lakes among hills"]],"capEn":"Oklahoma City","blurbEn":"A state of plains, cowboys and rodeos, with many Native nations' lands."},{"id":"OR","ru":"Орегон","en":"Oregon","cap":"Сейлем","year":1859,"order":33,"pop":4237256,"area":98379,"blurb":"Зелёный штат: леса, вулканы и дождливое побережье Тихого океана.","places":[["Озеро Крейтер","Самое глубокое озеро США, синий кратер","Crater Lake National Park","Crater Lake","The deepest lake in the U.S., a blue crater"],["Гора Худ","Вулкан со снежной шапкой, виден из Портленда","Mount Hood Oregon","Mount Hood","A snow-capped volcano visible from Portland"],["Водопад Мултнома","Двухступенчатый водопад в ущелье реки Колумбия","Multnomah Falls Oregon","Multnomah Falls","A two-tier waterfall in the Columbia River Gorge"]],"capEn":"Salem","blurbEn":"A green state: forests, volcanoes and the rainy Pacific coast."},{"id":"PA","ru":"Пенсильвания","en":"Pennsylvania","cap":"Харрисберг","year":1787,"order":2,"pop":13002700,"area":46054,"blurb":"Колыбель страны: в Филадельфии подписали Декларацию независимости и принимали Конституцию.","places":[["Зал Независимости, Филадельфия","Здесь появились главные документы страны","Independence Hall Philadelphia","Independence Hall, Philadelphia","Where the nation's founding documents were created"],["Поле Геттисберга","Место решающей битвы Гражданской войны","Gettysburg National Military Park","Gettysburg Battlefield","Site of a decisive Civil War battle"],["Дом над водопадом","Fallingwater, здание Фрэнка Ллойда Райта","Fallingwater Frank Lloyd Wright","Fallingwater","A house by Frank Lloyd Wright over a waterfall"]],"capEn":"Harrisburg","blurbEn":"The cradle of the country: the Declaration of Independence was signed and the Constitution adopted in Philadelphia."},{"id":"RI","ru":"Род-Айленд","en":"Rhode Island","cap":"Провиденс","year":1790,"order":13,"pop":1097379,"area":1545,"blurb":"Самый маленький штат по площади, но с длинным побережьем и роскошными особняками Ньюпорта.","places":[["Особняк Брейкерс, Ньюпорт","Дворец семьи Вандербильтов у океана","The Breakers Newport Rhode Island","The Breakers, Newport","A Vanderbilt family palace by the ocean"],["Тропа Клифф-Уок","Прогулка над скалами вдоль океана","Cliff Walk Newport","Cliff Walk, Newport","A walk above the cliffs along the ocean"],["Огни WaterFire, Провиденс","Костры на воде по вечерам","WaterFire Providence","WaterFire, Providence","Bonfires on the water in the evenings"]],"capEn":"Providence","blurbEn":"The smallest state by area, but with a long coastline and the grand mansions of Newport."},{"id":"SC","ru":"Южная Каролина","en":"South Carolina","cap":"Колумбия","year":1788,"order":8,"pop":5118425,"area":32020,"blurb":"Штат пальм и болот, пастельных домов Чарлстона и длинных пляжей.","places":[["Рейнбоу-Роу, Чарлстон","Ряд разноцветных домов","Rainbow Row Charleston","Rainbow Row, Charleston","A row of colorful houses"],["Форт Самтер","Отсюда в 1861 году началась Гражданская война","Fort Sumter South Carolina","Fort Sumter","Where the Civil War began in 1861"],["Миртл-Бич","Курорт с набережной и пляжами","Myrtle Beach South Carolina","Myrtle Beach","A resort with a boardwalk and beaches"]],"capEn":"Columbia","blurbEn":"A state of palms and marshes, Charleston's pastel houses and long beaches."},{"id":"SD","ru":"Южная Дакота","en":"South Dakota","cap":"Пирр","year":1889,"order":40,"pop":886667,"area":77116,"blurb":"Бескрайние прерии, Чёрные холмы и гигантские лица президентов на скале.","places":[["Гора Рашмор","Скульптуры четырёх президентов","Mount Rushmore","Mount Rushmore","Sculptures of four presidents"],["Памятник Неистовому Коню","Огромная скульптура вождя лакота в скале","Crazy Horse Memorial","Crazy Horse Memorial","A huge sculpture of a Lakota leader in the rock"],["Бэдлендс","Полосатые холмы и острые гребни","Badlands National Park","Badlands","Striped hills and sharp ridges"]],"capEn":"Pierre","blurbEn":"Endless prairies, the Black Hills and giant presidential faces on a mountain."},{"id":"TN","ru":"Теннесси","en":"Tennessee","cap":"Нашвилл","year":1796,"order":16,"pop":6910840,"area":42144,"blurb":"Штат музыки: Нашвилл называют столицей кантри, а Мемфис родиной рок-н-ролла и домом Элвиса.","places":[["Грейслэнд, Мемфис","Дом Элвиса Пресли","Graceland Memphis","Graceland, Memphis","Elvis Presley's home"],["Гранд-Оул-Опри, Нашвилл","Легендарная сцена кантри","Grand Ole Opry Nashville","Grand Ole Opry, Nashville","The legendary country stage"],["Грейт-Смоки-Маунтинс","Самый посещаемый нацпарк США","Great Smoky Mountains National Park","Great Smoky Mountains","The most visited national park in the U.S."]],"capEn":"Nashville","blurbEn":"The state of music: Nashville is the capital of country, and Memphis is the home of rock and roll and Elvis."},{"id":"TX","ru":"Техас","en":"Texas","cap":"Остин","year":1845,"order":28,"pop":29145505,"area":268596,"blurb":"Огромный штат ковбоев, ранчо и космоса: в Хьюстоне находится центр управления полётами NASA.","places":[["Форт Аламо, Сан-Антонио","Историческая миссия и символ штата","The Alamo San Antonio","The Alamo, San Antonio","A historic mission and the state's symbol"],["Космический центр, Хьюстон","Музей и центр управления полётами","Space Center Houston","Space Center Houston","A museum and mission control"],["Парк Биг-Бенд","Пустыня и каньоны у реки Рио-Гранде","Big Bend National Park","Big Bend National Park","Desert and canyons on the Rio Grande"]],"capEn":"Austin","blurbEn":"A huge state of cowboys, ranches and space: Houston is home to NASA's mission control."},{"id":"UT","ru":"Юта","en":"Utah","cap":"Солт-Лейк-Сити","year":1896,"order":45,"pop":3271616,"area":84897,"blurb":"Штат красных скал: арки, каньоны и Большое Солёное озеро.","places":[["Парк Арчес","Тысячи каменных арок","Arches National Park Delicate Arch","Arches National Park","Thousands of stone arches"],["Парк Зайон","Узкие каньоны и тропы в ущелье","Zion National Park","Zion National Park","Narrow canyons and gorge trails"],["Большое Солёное озеро","Солонее моря: на воде легко держаться","Great Salt Lake Utah","Great Salt Lake","Saltier than the sea, so you float easily"]],"capEn":"Salt Lake City","blurbEn":"A state of red rocks: arches, canyons and the Great Salt Lake."},{"id":"VT","ru":"Вермонт","en":"Vermont","cap":"Монтпилиер","year":1791,"order":14,"pop":643077,"area":9616,"blurb":"Зелёные горы, кленовый сироп, молочные фермы и яркая осень.","places":[["Фабрика Ben & Jerry's","Мороженое и экскурсии в Уотербери","Ben and Jerry's Factory Waterbury Vermont","Ben & Jerry's Factory","Ice cream and tours in Waterbury"],["Крытые мосты","Деревянные мосты на сельских дорогах","Vermont covered bridge","Covered bridges","Wooden bridges on country roads"],["Стоу","Городок с лыжными трассами и белой церковью","Stowe Vermont","Stowe","A town with ski slopes and a white church"]],"capEn":"Montpelier","blurbEn":"Green Mountains, maple syrup, dairy farms and vivid autumns."},{"id":"VA","ru":"Виргиния","en":"Virginia","cap":"Ричмонд","year":1788,"order":10,"pop":8631393,"area":42775,"blurb":"Одна из первых колоний: Джеймстаун, усадьба Джорджа Вашингтона и горы Блу-Ридж.","places":[["Колониальный Уильямсберг","Живой музей XVIII века","Colonial Williamsburg","Colonial Williamsburg","A living museum of the 18th century"],["Маунт-Вернон","Усадьба первого президента на реке Потомак","Mount Vernon Virginia","Mount Vernon","The first president's estate on the Potomac"],["Парк Шенандоа","Горная дорога Skyline Drive","Shenandoah National Park Skyline Drive","Shenandoah National Park","The Skyline Drive mountain road"]],"capEn":"Richmond","blurbEn":"One of the first colonies: Jamestown, George Washington's estate and the Blue Ridge Mountains."},{"id":"WA","ru":"Вашингтон","en":"Washington","cap":"Олимпия","year":1889,"order":42,"pop":7705281,"area":71298,"blurb":"Дождливый северо-запад: вулкан Рейнир, Сиэтл, кофе и технологические компании.","places":[["Спейс-Нидл, Сиэтл","Башня-«игла» с видом на город","Space Needle Seattle","Space Needle, Seattle","A needle tower with city views"],["Гора Рейнир","Вулкан с ледниками над Сиэтлом","Mount Rainier","Mount Rainier","A glaciated volcano above Seattle"],["Парк Олимпик","Горы, дождевой лес и пляжи","Olympic National Park","Olympic National Park","Mountains, rainforest and beaches"]],"capEn":"Olympia","blurbEn":"The rainy Northwest: Mount Rainier, Seattle, coffee and tech companies."},{"id":"WV","ru":"Западная Виргиния","en":"West Virginia","cap":"Чарлстон","year":1863,"order":35,"pop":1793716,"area":24230,"blurb":"Горный штат Аппалачей: быстрые реки, старые шахтёрские городки и стальные арочные мосты.","places":[["Мост Нью-Ривер-Гордж","Высокая стальная арка над ущельем","New River Gorge Bridge","New River Gorge Bridge","A tall steel arch over the gorge"],["Харперс-Ферри","Городок у слияния двух рек","Harpers Ferry West Virginia","Harpers Ferry","A town where two rivers meet"],["Скалы Сенека","Острый каменный гребень в горах","Seneca Rocks West Virginia","Seneca Rocks","A sharp stone ridge in the mountains"]],"capEn":"Charleston","blurbEn":"A mountain state of the Appalachians: fast rivers, old mining towns and steel arch bridges."},{"id":"WI","ru":"Висконсин","en":"Wisconsin","cap":"Мадисон","year":1848,"order":30,"pop":5893718,"area":65496,"blurb":"«Молочная страна»: сыр, тысячи озёр и мотоциклы Harley-Davidson из Милуоки.","places":[["Музей Harley-Davidson","Мотоциклы разных лет, Милуоки","Harley-Davidson Museum Milwaukee","Harley-Davidson Museum","Motorcycles from many eras, in Milwaukee"],["Висконсин-Делс","Ущелья реки и аквапарки","Wisconsin Dells","Wisconsin Dells","River gorges and water parks"],["Острова Апостол","Морские пещеры и маяки на озере Верхнем","Apostle Islands National Lakeshore","Apostle Islands","Sea caves and lighthouses on Lake Superior"]],"capEn":"Madison","blurbEn":"America's Dairyland: cheese, thousands of lakes and Harley-Davidson motorcycles from Milwaukee."},{"id":"WY","ru":"Вайоминг","en":"Wyoming","cap":"Шайенн","year":1890,"order":44,"pop":576851,"area":97813,"blurb":"Самый малонаселённый штат: ковбои, горы и первый в мире национальный парк Йеллоустон.","places":[["Гейзер Олд-Фэйтфул","Йеллоустон, бьёт примерно раз в полтора часа","Old Faithful geyser Yellowstone","Old Faithful geyser","In Yellowstone, erupts about every 90 minutes"],["Парк Гранд-Титон","Острые вершины над озером","Grand Teton National Park","Grand Teton National Park","Sharp peaks above a lake"],["Башня Дьявола","Каменный столп, который снимали в кино","Devils Tower Wyoming","Devils Tower","A stone pillar featured in films"]],"capEn":"Cheyenne","blurbEn":"The least populated state: cowboys, mountains and Yellowstone, the world's first national park."}],"extra":[{"id":"NZ.NO","ru":"Нортленд","en":"Northland","cap":"Вангареи","capEn":"Whangarei","year":null,"order":null,"pop":179076,"areaKm":13789,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Самый северный регион страны с тёплым климатом, пляжами и древними лесами каури.","blurbEn":"The northernmost region, with a warm climate, beaches and ancient kauri forests.","places":[["Залив Островов","Сотни островков и бухт для яхт","Bay of Islands New Zealand","Bay of Islands","Hundreds of islets and bays for sailing"],["Мыс Рейнга","Северный край страны, где сходятся два моря","Cape Reinga lighthouse","Cape Reinga","The northern tip, where two seas meet"]]},{"id":"NZ.AU","ru":"Окленд","en":"Auckland","cap":"Окленд","capEn":"Auckland","year":null,"order":null,"pop":1571718,"areaKm":4941,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Самый большой город страны на узком перешейке между двумя морями, с парусными яхтами и потухшими вулканами.","blurbEn":"The country's largest city, on a narrow isthmus between two seas, with sailing yachts and extinct volcanoes.","places":[["Башня Скай-Тауэр","Самая высокая башня Южного полушария","Sky Tower Auckland","Sky Tower","A very tall tower with views over the city"],["Остров Рангитото","Молодой вулкан прямо у города","Rangitoto Island Auckland","Rangitoto Island","A young volcano right by the city"]]},{"id":"NZ.WK","ru":"Уаикато","en":"Waikato","cap":"Гамильтон","capEn":"Hamilton","year":null,"order":null,"pop":458202,"areaKm":23901,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Регион зелёных холмов и ферм, где стоит деревня хоббитов из «Властелина колец».","blurbEn":"A region of green hills and farms, home to the hobbit village from The Lord of the Rings.","places":[["Хоббитон","Деревня хоббитов близ Матаматы","Hobbiton Movie Set Matamata","Hobbiton","The hobbit village near Matamata"],["Пещеры Вайтомо","Пещеры со светящимися червями","Waitomo Caves glowworms","Waitomo Caves","Caves lit by glowworms"]]},{"id":"NZ.BP","ru":"Бей-оф-Пленти","en":"Bay of Plenty","cap":"Факатане","capEn":"Whakatane","year":null,"order":null,"pop":308499,"areaKm":12254,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Солнечное побережье с пляжами, сёрфингом и действующим вулканом на острове у берега.","blurbEn":"A sunny coast with beaches, surfing and an active volcano on an island offshore.","places":[["Гора Маунганви","Пляж и вулканический холм в Тауранге","Mount Maunganui beach","Mount Maunganui","A beach and volcanic hill in Tauranga"],["Остров Факаари","Действующий вулкан у берега","Whakaari White Island volcano","Whakaari / White Island","An active volcano off the coast"]]},{"id":"NZ.GI","ru":"Гисборн","en":"Gisborne","cap":"Гисборн","capEn":"Gisborne","year":null,"order":null,"pop":47517,"areaKm":8386,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Восточный регион, где один из первых в стране встречают рассвет нового дня.","blurbEn":"An eastern region, one of the first places in the country to see the new day's sunrise.","places":[["Холм Каити","Смотровая площадка над городом и бухтой","Kaiti Hill Gisborne","Kaiti Hill","A lookout above the town and the bay"],["Пристань Толага-Бей","Одна из самых длинных деревянных пристаней страны","Tolaga Bay Wharf","Tolaga Bay Wharf","One of the longest wooden wharves in the country"]]},{"id":"NZ.HB","ru":"Хокс-Бей","en":"Hawke's Bay","cap":"Нейпир","capEn":"Napier","year":null,"order":null,"pop":166368,"areaKm":14138,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Винодельческий регион с городом в стиле ар-деко, отстроенным после землетрясения 1931 года.","blurbEn":"A wine region with an Art Deco city rebuilt after the 1931 earthquake.","places":[["Нейпир в стиле ар-деко","Улицы с домами 1930-х годов","Napier Art Deco","Art Deco Napier","Streets of 1930s buildings"],["Мыс Кидналлерс","Колония олуш на скалах","Cape Kidnappers gannets","Cape Kidnappers","A gannet colony on the cliffs"]]},{"id":"NZ.TK","ru":"Таранаки","en":"Taranaki","cap":"Нью-Плимут","capEn":"New Plymouth","year":null,"order":null,"pop":117561,"areaKm":7254,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Регион вокруг почти идеального конуса вулкана Таранаки.","blurbEn":"A region around the almost perfect cone of Mount Taranaki.","places":[["Гора Таранаки","Заснеженный вулкан над равнинами","Mount Taranaki Egmont","Mount Taranaki","A snow-capped volcano above the plains"],["Парк Пукекура","Сады и озеро в Нью-Плимуте","Pukekura Park New Plymouth","Pukekura Park","Gardens and a lake in New Plymouth"]]},{"id":"NZ.MW","ru":"Манавату-Уангануи","en":"Manawatu-Whanganui","cap":"Палмерстон-Норт","capEn":"Palmerston North","year":null,"order":null,"pop":238797,"areaKm":22220,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Центральный регион с вулканами парка Тонгариро и рекой Уангануи.","blurbEn":"A central region with the volcanoes of Tongariro National Park and the Whanganui River.","places":[["Национальный парк Тонгариро","Вулканы и озёра необычного цвета","Tongariro National Park","Tongariro National Park","Volcanoes and strangely colored lakes"],["Река Уангануи","Длинная река с зелёными ущельями","Whanganui River New Zealand","Whanganui River","A long river with green gorges"]]},{"id":"NZ.WG","ru":"Веллингтон","en":"Wellington","cap":"Веллингтон","capEn":"Wellington","year":null,"order":null,"pop":506814,"areaKm":8124,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Регион со столицей страны, ветреным городом на берегу пролива Кука.","blurbEn":"The region of the national capital, a windy city beside Cook Strait.","places":[["Музей Те Папа","Национальный музей Новой Зеландии","Te Papa museum Wellington","Te Papa","The national museum of New Zealand"],["Фуникулёр Веллингтона","Красный вагончик на холм над городом","Wellington Cable Car","Wellington Cable Car","A red cable car up the hill above the city"]]},{"id":"NZ.TS","ru":"Тасман","en":"Tasman","cap":"Ричмонд","capEn":"Richmond","year":null,"order":null,"pop":52605,"areaKm":9616,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Северо-запад Южного острова с золотыми пляжами и тропами вдоль залива.","blurbEn":"The northwest of the South Island, with golden beaches and trails along the bay.","places":[["Национальный парк Абель-Тасман","Золотые пляжи и бирюзовая вода","Abel Tasman National Park","Abel Tasman National Park","Golden beaches and turquoise water"],["Косa Фэруэлл","Длинная песчаная коса","Farewell Spit New Zealand","Farewell Spit","A long sand spit"]]},{"id":"NZ.NE","ru":"Нельсон","en":"Nelson","cap":"Нельсон","capEn":"Nelson","year":null,"order":null,"pop":50280,"areaKm":422,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Маленький солнечный регион с галереями, пляжами и рынками.","blurbEn":"A small, sunny region with galleries, beaches and markets.","places":[["Центр Новой Зеландии","Холм, считающийся геометрическим центром страны","Centre of New Zealand Nelson","Centre of New Zealand","A hill marking the geographic center of the country"],["Нельсон","Город искусств у залива","Nelson New Zealand waterfront","Nelson","A city of arts by the bay"]]},{"id":"NZ.MA","ru":"Мальборо","en":"Marlborough","cap":"Бленем","capEn":"Blenheim","year":null,"order":null,"pop":47340,"areaKm":10458,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Знаменитый винодельческий регион с извилистыми заливами Мальборо-Саундс.","blurbEn":"A famous wine region with the winding inlets of the Marlborough Sounds.","places":[["Мальборо-Саундс","Лабиринт заливов и зелёных холмов","Marlborough Sounds","Marlborough Sounds","A maze of inlets and green hills"],["Виноградники Мальборо","Родина известного совиньон-блан","Marlborough vineyard New Zealand","Marlborough vineyards","Home of a famous Sauvignon Blanc"]]},{"id":"NZ.WC","ru":"Западный берег","en":"West Coast","cap":"Греймут","capEn":"Greymouth","year":null,"order":null,"pop":32148,"areaKm":23336,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Дикий берег между горами и Тасмановым морем, с ледниками и дождевыми лесами.","blurbEn":"A wild coast between the mountains and the Tasman Sea, with glaciers and rainforest.","places":[["Ледник Франца-Иосифа","Ледник, спускающийся почти к лесу","Franz Josef Glacier","Franz Josef Glacier","A glacier that reaches almost to the rainforest"],["Скалы-блины Пунакаики","Слоистые скалы у моря","Pancake Rocks Punakaiki","Pancake Rocks","Layered rocks by the sea"]]},{"id":"NZ.CA","ru":"Кентербери","en":"Canterbury","cap":"Крайстчерч","capEn":"Christchurch","year":null,"order":null,"pop":599694,"areaKm":44508,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Самый большой регион страны: равнины, Южные Альпы и город Крайстчерч.","blurbEn":"The country's largest region: plains, the Southern Alps and the city of Christchurch.","places":[["Гора Аораки (Кука)","Самая высокая гора страны, 3724 м","Aoraki Mount Cook","Aoraki / Mount Cook","The highest mountain in the country, 3,724 m"],["Озеро Текапо","Молочно-бирюзовое озеро","Lake Tekapo","Lake Tekapo","A milky turquoise lake"]]},{"id":"NZ.OT","ru":"Отаго","en":"Otago","cap":"Данидин","capEn":"Dunedin","year":null,"order":null,"pop":225276,"areaKm":31990,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Регион озёр и гор с горнолыжным Куинстауном и шотландским духом Данидина.","blurbEn":"A region of lakes and mountains, with ski-town Queenstown and the Scottish spirit of Dunedin.","places":[["Куинстаун","Курорт для лыж и приключений на озере Уакатипу","Queenstown New Zealand","Queenstown","A resort for skiing and adventure on Lake Wakatipu"],["Замок Ларнак","Единственный замок страны, Данидин","Larnach Castle Dunedin","Larnach Castle","The country's only castle, in Dunedin"]]},{"id":"NZ.SO","ru":"Саутленд","en":"Southland","cap":"Инверкаргилл","capEn":"Invercargill","year":null,"order":null,"pop":97467,"areaKm":31196,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Самый южный регион с фьордами Фьордленда и островом Стюарт.","blurbEn":"The southernmost region, with the fjords of Fiordland and Stewart Island.","places":[["Милфорд-Саунд","Фьорд с водопадами и отвесными скалами","Milford Sound New Zealand","Milford Sound","A fjord with waterfalls and sheer cliffs"],["Остров Стюарт","Тихий остров с птицей киви в дикой природе","Stewart Island Rakiura","Stewart Island","A quiet island with wild kiwi birds"]]},{"id":"NZ.CI","ru":"Острова Чатем (территория)","en":"Chatham Islands (territory)","cap":"Уайтанги","capEn":"Waitangi","year":null,"order":null,"pop":663,"areaKm":793,"ext":true,"country":{"ru":"Новая Зеландия","en":"New Zealand"},"cc":"nz","blurb":"Отдалённый архипелаг примерно в 800 км к востоку от основных островов.","blurbEn":"A remote archipelago about 800 km east of the main islands.","places":[["Острова Чатем","Далёкие острова в Тихом океане","Chatham Islands New Zealand","Chatham Islands","Remote islands in the Pacific"]]},{"id":"CA.BC","ru":"Британская Колумбия","en":"British Columbia","cap":"Виктория","capEn":"Victoria","year":null,"order":null,"pop":5000879,"areaKm":944735,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Горы, океан и тёплое побережье: Ванкувер, Виктория и Скалистые горы.","blurbEn":"Mountains, ocean and a mild coast: Vancouver, Victoria and the Rocky Mountains.","places":[["Стэнли-парк, Ванкувер","Лес и набережная в центре города","Stanley Park Vancouver","Stanley Park, Vancouver","Forest and seawall in the city center"],["Уистлер","Один из самых известных лыжных курортов","Whistler Blackcomb","Whistler","One of the best-known ski resorts"]]},{"id":"CA.AB","ru":"Альберта","en":"Alberta","cap":"Эдмонтон","capEn":"Edmonton","year":null,"order":null,"pop":4262635,"areaKm":661848,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Прерии и Скалистые горы, ковбои и национальный парк Банф.","blurbEn":"Prairies and the Rocky Mountains, cowboys and Banff National Park.","places":[["Национальный парк Банф","Горы, озёра и олени вапити","Banff National Park","Banff National Park","Mountains, lakes and elk"],["Озеро Луиз","Бирюзовое озеро среди гор","Lake Louise Alberta","Lake Louise","A turquoise lake among the mountains"]]},{"id":"CA.SK","ru":"Саскачеван","en":"Saskatchewan","cap":"Реджайна","capEn":"Regina","year":null,"order":null,"pop":1132505,"areaKm":651036,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Пшеничные поля и широкое небо, «хлебная корзина» Канады.","blurbEn":"Wheat fields and wide skies, the breadbasket of Canada.","places":[["Национальный парк Грасслендс","Прерия с бизонами","Grasslands National Park Saskatchewan","Grasslands National Park","Prairie with bison"],["Национальный парк Принс-Альберт","Озёра и северные леса","Prince Albert National Park","Prince Albert National Park","Lakes and northern forest"]]},{"id":"CA.MB","ru":"Манитоба","en":"Manitoba","cap":"Виннипег","capEn":"Winnipeg","year":null,"order":null,"pop":1342153,"areaKm":647797,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Центр страны: озёра, прерии и город Черчилл, где можно увидеть белых медведей.","blurbEn":"The heart of the country: lakes, prairies and the town of Churchill, where you can see polar bears.","places":[["Черчилл","Столица белых медведей на берегу Гудзонова залива","Churchill Manitoba polar bears","Churchill","The polar bear capital on Hudson Bay"],["Музей прав человека, Виннипег","Современное здание музея","Canadian Museum for Human Rights Winnipeg","Canadian Museum for Human Rights","A striking modern museum in Winnipeg"]]},{"id":"CA.ON","ru":"Онтарио","en":"Ontario","cap":"Торонто","capEn":"Toronto","year":null,"order":null,"pop":14223942,"areaKm":1076395,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Самая населённая провинция: Торонто, Оттава (столица страны) и Ниагарский водопад.","blurbEn":"The most populous province: Toronto, Ottawa (the national capital) and Niagara Falls.","places":[["Си-Эн Тауэр","Башня-символ Торонто","CN Tower Toronto","CN Tower","The tower that symbolizes Toronto"],["Ниагарский водопад","Канадская сторона знаменитых водопадов","Niagara Falls Ontario Canada","Niagara Falls","The Canadian side of the famous falls"]]},{"id":"CA.QC","ru":"Квебек","en":"Quebec","cap":"Квебек","capEn":"Quebec City","year":null,"order":null,"pop":8501833,"areaKm":1542056,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Франкоязычная провинция с европейскими улочками Квебека и Монреаля.","blurbEn":"A French-speaking province with the European-style streets of Quebec City and Montreal.","places":[["Шато Фронтенак","Отель-замок над рекой Святого Лаврентия","Chateau Frontenac Quebec City","Chateau Frontenac","A castle-like hotel above the St. Lawrence River"],["Старый Монреаль","Мощёные улицы и старые здания","Old Montreal","Old Montreal","Cobbled streets and old buildings"]]},{"id":"CA.NB","ru":"Нью-Брансуик","en":"New Brunswick","cap":"Фредериктон","capEn":"Fredericton","year":null,"order":null,"pop":775610,"areaKm":72908,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Приморская провинция с самыми высокими в мире приливами залива Фанди.","blurbEn":"A maritime province with the highest tides in the world, in the Bay of Fundy.","places":[["Скалы Хоупвелл","Скалы-цветочные горшки на отливе","Hopewell Rocks","Hopewell Rocks","Flowerpot rocks you can walk around at low tide"],["Залив Фанди","Рекордные приливы","Bay of Fundy tides","Bay of Fundy","Record-high tides"]]},{"id":"CA.NS","ru":"Новая Шотландия","en":"Nova Scotia","cap":"Галифакс","capEn":"Halifax","year":null,"order":null,"pop":969383,"areaKm":55284,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Полуостров маяков и рыбацких деревень на берегу Атлантики.","blurbEn":"A peninsula of lighthouses and fishing villages on the Atlantic coast.","places":[["Маяк Пегги-Коув","Один из самых фотографируемых маяков","Peggy's Cove lighthouse","Peggy's Cove","One of the most photographed lighthouses"],["Тропа Кабота","Дорога вдоль океана и гор","Cabot Trail Cape Breton","Cabot Trail","A road along the ocean and mountains"]]},{"id":"CA.PE","ru":"Остров Принца Эдуарда","en":"Prince Edward Island","cap":"Шарлоттаун","capEn":"Charlottetown","year":null,"order":null,"pop":154331,"areaKm":5660,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Самая маленькая провинция, место действия книги «Энн из Зелёных Мезонинов».","blurbEn":"The smallest province, the setting of the book Anne of Green Gables.","places":[["Дом Зелёных Мезонинов","Ферма из книги об Энн","Green Gables Heritage Place","Green Gables","The farm from the Anne books"],["Пляж Кавендиш","Красноватый песок и дюны","Cavendish Beach Prince Edward Island","Cavendish Beach","Reddish sand and dunes"]]},{"id":"CA.NF","ru":"Ньюфаундленд и Лабрадор","en":"Newfoundland and Labrador","cap":"Сент-Джонс","capEn":"St. John's","year":null,"order":null,"pop":510550,"areaKm":405212,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Скалистый остров и Лабрадор, где задолго до Колумба высаживались викинги.","blurbEn":"A rocky island and Labrador, where Vikings landed long before Columbus.","places":[["Национальный парк Гро-Морн","Фьорды и горы","Gros Morne National Park","Gros Morne National Park","Fjords and mountains"],["Л'Анс-о-Медоуз","Поселение викингов","L'Anse aux Meadows","L'Anse aux Meadows","A Viking settlement"]]},{"id":"CA.YT","ru":"Юкон","en":"Yukon","cap":"Уайтхорс","capEn":"Whitehorse","year":null,"order":null,"pop":40232,"areaKm":482443,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Северная территория золотой лихорадки и самой высокой горы страны, Логана.","blurbEn":"A northern territory of gold rush history and the country's highest mountain, Mount Logan.","places":[["Национальный парк Клуане","Горы и ледники, включая гору Логан","Kluane National Park","Kluane National Park","Mountains and glaciers, including Mount Logan"],["Доусон-Сити","Город золотой лихорадки","Dawson City Yukon","Dawson City","A gold rush town"]]},{"id":"CA.NT","ru":"Северо-Западные территории","en":"Northwest Territories","cap":"Йеллоунайф","capEn":"Yellowknife","year":null,"order":null,"pop":41070,"areaKm":1346106,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Огромная северная территория с озёрами, тайгой и северным сиянием.","blurbEn":"A huge northern territory of lakes, taiga and northern lights.","places":[["Национальный парк Нахэнни","Реки, каньоны и водопады","Nahanni National Park","Nahanni National Park","Rivers, canyons and waterfalls"],["Йеллоунайф","Город под северным сиянием","Yellowknife aurora","Yellowknife","A city under the northern lights"]]},{"id":"CA.NU","ru":"Нунавут","en":"Nunavut","cap":"Икалуит","capEn":"Iqaluit","year":null,"order":null,"pop":36858,"areaKm":2093190,"ext":true,"country":{"ru":"Канада","en":"Canada"},"cc":"ca","blurb":"Самая северная и самая большая по площади территория, родина инуитов.","blurbEn":"The northernmost and largest territory by area, homeland of the Inuit.","places":[["Национальный парк Ауюиттук","Арктические горы и ледники","Auyuittuq National Park","Auyuittuq National Park","Arctic mountains and glaciers"],["Икалуит","Небольшой арктический город","Iqaluit Nunavut","Iqaluit","A small Arctic city"]]},{"id":"AU.NS","ru":"Новый Южный Уэльс","en":"New South Wales","cap":"Сидней","capEn":"Sydney","year":null,"order":null,"pop":8072163,"areaKm":800642,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Самый населённый штат: Сидней, Голубые горы и пляж Бонди.","blurbEn":"The most populous state: Sydney, the Blue Mountains and Bondi Beach.","places":[["Сиднейская опера","Здание-паруса на берегу бухты","Sydney Opera House","Sydney Opera House","A sail-shaped building on the harbor"],["Голубые горы","Скалы и эвкалиптовые леса","Blue Mountains Three Sisters","Blue Mountains","Cliffs and eucalyptus forests"]]},{"id":"AU.VI","ru":"Виктория","en":"Victoria","cap":"Мельбурн","capEn":"Melbourne","year":null,"order":null,"pop":6503491,"areaKm":227416,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Самый маленький материковый штат с кофейной культурой Мельбурна и Большой океанской дорогой.","blurbEn":"The smallest mainland state, with Melbourne's coffee culture and the Great Ocean Road.","places":[["Двенадцать апостолов","Известняковые столбы в океане","Twelve Apostles Great Ocean Road","Twelve Apostles","Limestone stacks in the ocean"],["Королевский выставочный зал","Исторический зал в Мельбурне","Royal Exhibition Building Melbourne","Royal Exhibition Building","A historic hall in Melbourne"]]},{"id":"AU.QL","ru":"Квинсленд","en":"Queensland","cap":"Брисбен","capEn":"Brisbane","year":null,"order":null,"pop":5156138,"areaKm":1730648,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Тропический север с Большим Барьерным рифом.","blurbEn":"The tropical north, with the Great Barrier Reef.","places":[["Большой Барьерный риф","Самая большая коралловая система мира","Great Barrier Reef","Great Barrier Reef","The largest coral reef system in the world"],["Острова Уитсандей","Белый песок и бирюзовая вода","Whitsunday Islands Whitehaven Beach","Whitsunday Islands","White sand and turquoise water"]]},{"id":"AU.WA","ru":"Западная Австралия","en":"Western Australia","cap":"Перт","capEn":"Perth","year":null,"order":null,"pop":2660026,"areaKm":2529875,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Самый большой штат по площади: пустыни, красные скалы и пляжи Индийского океана.","blurbEn":"The largest state by area: deserts, red rocks and Indian Ocean beaches.","places":[["Пустыня Пиннаклс","Каменные столбы в песках","Pinnacles Desert Nambung","Pinnacles Desert","Stone pillars in the sand"],["Остров Роттнест","Дом квокк, улыбчивых сумчатых","Rottnest Island quokka","Rottnest Island","Home of the smiling quokkas"]]},{"id":"AU.SA","ru":"Южная Австралия","en":"South Australia","cap":"Аделаида","capEn":"Adelaide","year":null,"order":null,"pop":1781516,"areaKm":983482,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Винодельческий штат с островом Кенгуру.","blurbEn":"A wine state, with Kangaroo Island.","places":[["Долина Баросса","Знаменитый винодельческий район","Barossa Valley vineyards","Barossa Valley","A famous wine region"],["Остров Кенгуру","Дикие кенгуру, тюлени и коалы","Kangaroo Island","Kangaroo Island","Wild kangaroos, seals and koalas"]]},{"id":"AU.TS","ru":"Тасмания","en":"Tasmania","cap":"Хобарт","capEn":"Hobart","year":null,"order":null,"pop":557571,"areaKm":68401,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Остров к югу от материка: дикая природа, горы и тасманийский дьявол.","blurbEn":"An island south of the mainland: wild nature, mountains and the Tasmanian devil.","places":[["Гора Крэдл","Зубчатые вершины и озёра","Cradle Mountain","Cradle Mountain","Jagged peaks and lakes"],["Порт-Артур","Исторический каторжный посёлок","Port Arthur Tasmania","Port Arthur","A historic convict settlement"]]},{"id":"AU.CT","ru":"Австралийская столичная территория","en":"Australian Capital Territory","cap":"Канберра","capEn":"Canberra","year":null,"order":null,"pop":454499,"areaKm":2358,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Небольшая территория вокруг Канберры, столицы Австралии.","blurbEn":"A small territory around Canberra, the capital of Australia.","places":[["Здание Парламента","Парламент Австралии на холме","Parliament House Canberra","Parliament House","Australia's parliament on a hill"],["Австралийский военный мемориал","Музей и памятник","Australian War Memorial Canberra","Australian War Memorial","A museum and memorial"]],"geoName":"Australian Capital Territory"},{"id":"AU.NT","ru":"Северная территория","en":"Northern Territory","cap":"Дарвин","capEn":"Darwin","year":null,"order":null,"pop":232605,"areaKm":1349129,"ext":true,"country":{"ru":"Австралия","en":"Australia"},"cc":"au","blurb":"Красный центр Австралии: скала Улуру, пустыня и крокодилы Какаду.","blurbEn":"The Red Centre of Australia: Uluru, desert and the crocodiles of Kakadu.","places":[["Улуру","Огромная красная скала посреди пустыни","Uluru Ayers Rock","Uluru","A giant red rock in the middle of the desert"],["Национальный парк Какаду","Болота, водопады и крокодилы","Kakadu National Park","Kakadu National Park","Wetlands, waterfalls and crocodiles"]]},{"id":"GB.ENG","ru":"Англия","en":"England","cap":"Лондон","capEn":"London","year":null,"order":null,"pop":56490048,"areaKm":130279,"ext":true,"country":{"ru":"Великобритания","en":"United Kingdom"},"cc":"uk","blurb":"Самая большая и населённая часть страны: Лондон, университеты Оксфорда и Кембриджа, Стоунхендж и зелёные поля.","blurbEn":"The largest and most populous part of the country: London, the universities of Oxford and Cambridge, Stonehenge and green fields.","places":[["Биг-Бен, Лондон","Часовая башня у здания парламента","Big Ben London","Big Ben, London","The clock tower beside Parliament"],["Стоунхендж","Древний каменный круг","Stonehenge","Stonehenge","An ancient stone circle"],["Тауэрский мост","Мост-символ Лондона","Tower Bridge London","Tower Bridge","The bridge that symbolizes London"]]},{"id":"GB.SCT","ru":"Шотландия","en":"Scotland","cap":"Эдинбург","capEn":"Edinburgh","year":null,"order":null,"pop":5439842,"areaKm":77933,"ext":true,"country":{"ru":"Великобритания","en":"United Kingdom"},"cc":"uk","blurb":"Горы, озёра-лохи, замки и килты. Считается, что именно здесь придумали гольф.","blurbEn":"Mountains, lochs, castles and kilts. Golf is believed to have been invented here.","places":[["Эдинбургский замок","Замок на скале в центре столицы","Edinburgh Castle","Edinburgh Castle","A castle on a rock in the middle of the capital"],["Лох-Несс","Озеро, где «живёт» чудовище","Loch Ness","Loch Ness","The lake where a monster is said to live"],["Остров Скай","Скалы, замки и горы на западе","Isle of Skye Scotland","Isle of Skye","Cliffs, castles and mountains in the west"]]},{"id":"GB.WLS","ru":"Уэльс","en":"Wales","cap":"Кардифф","capEn":"Cardiff","year":null,"order":null,"pop":3107494,"areaKm":20779,"ext":true,"country":{"ru":"Великобритания","en":"United Kingdom"},"cc":"uk","blurb":"Страна замков, холмов и двух языков, валлийского и английского.","blurbEn":"A land of castles, hills and two languages, Welsh and English.","places":[["Замок Конуи","Средневековая крепость на берегу","Conwy Castle","Conwy Castle","A medieval fortress by the water"],["Сноудония","Горы с самой высокой вершиной Уэльса, Сноудоном","Snowdonia Snowdon","Snowdonia","Mountains with Wales's highest peak, Snowdon"],["Замок Кардиффа","Замок в центре столицы","Cardiff Castle","Cardiff Castle","A castle in the middle of the capital"]]},{"id":"GB.NIR","ru":"Северная Ирландия","en":"Northern Ireland","cap":"Белфаст","capEn":"Belfast","year":null,"order":null,"pop":1903175,"areaKm":14130,"ext":true,"country":{"ru":"Великобритания","en":"United Kingdom"},"cc":"uk","blurb":"Северо-восточная часть острова Ирландия: Белфаст, зелёные холмы и необычная Дамба гигантов.","blurbEn":"The northeastern part of the island of Ireland: Belfast, green hills and the unusual Giant's Causeway.","places":[["Дамба гигантов","Тысячи шестигранных каменных колонн","Giant's Causeway","Giant's Causeway","Thousands of hexagonal stone columns"],["Titanic Belfast","Музей на месте верфей, где строили «Титаник»","Titanic Belfast","Titanic Belfast","A museum at the shipyards where the Titanic was built"],["Мост Каррик-а-Рид","Подвесной мост над морем","Carrick-a-Rede Rope Bridge","Carrick-a-Rede Rope Bridge","A rope bridge over the sea"]]},{"id":"GBR","ru":"Великобритания","en":"United Kingdom","cap":"Лондон","capEn":"London","year":null,"order":null,"pop":67026292,"areaKm":243610,"ext":true,"country":{"ru":"Великобритания","en":"United Kingdom"},"cc":"uk","blurb":"Государство из Англии, Шотландии, Уэльса и Северной Ирландии. Здесь Лондон, Биг-Бен, замки и родина английского языка.","blurbEn":"A country made up of England, Scotland, Wales and Northern Ireland. It has London, Big Ben, castles and the birthplace of the English language.","places":[["Биг-Бен, Лондон","Часовая башня у здания парламента","Big Ben London","Big Ben, London","The clock tower beside Parliament"],["Стоунхендж","Древний каменный круг","Stonehenge","Stonehenge","An ancient stone circle"],["Эдинбургский замок","Замок на скале в столице Шотландии","Edinburgh Castle","Edinburgh Castle","A castle on a rock in the Scottish capital"]]}]};
+const STATES = DATA.states, EXTRA = DATA.extra;
+const SQMI = 2.58999, YEAR = 2026;
+
+let LOC = 'ru-RU';
+/*PURE-START*/
+const clamp = (x,a,b) => Math.min(b, Math.max(a, x));
+const rad = d => d * Math.PI / 180;
+const deg = r => r * 180 / Math.PI;
+const lerp = (a,b,t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+function plural(n, one, few, many){
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+const fmtInt = n => Math.round(n).toLocaleString(LOC);
+const fmtNum = (n,d) => n.toLocaleString(LOC, {minimumFractionDigits:d, maximumFractionDigits:d});
+
+const STOPS = [[0x34,0x46,0xa8],[0x2f,0x78,0xb7],[0x3f,0xb6,0xa8],[0xb9,0xdc,0x7a],[0xf6,0xe5,0x8d]];
+function rampRGB(t){
+  const x = clamp(t,0,1) * (STOPS.length - 1);
+  const i = Math.min(STOPS.length - 2, Math.floor(x));
+  const f = x - i, a = STOPS[i], b = STOPS[i+1];
+  return [lerp(a[0],b[0],f), lerp(a[1],b[1],f), lerp(a[2],b[2],f)];
+}
+const rampCss = t => 'rgb(' + rampRGB(t).map(Math.round).join(',') + ')';
+
+/* TopoJSON (v1, quantized or not) -> [{id, name, polys:[[ring,...],...]}], coordinates are [lon, lat] */
+function decodeTopo(topo, objName){
+  const T = topo.transform;
+  const arcs = topo.arcs.map(a => {
+    let x = 0, y = 0;
+    return a.map(p => {
+      if (T){ x += p[0]; y += p[1]; return [x*T.scale[0] + T.translate[0], y*T.scale[1] + T.translate[1]]; }
+      return [p[0], p[1]];
+    });
+  });
+  const arcPts = i => i < 0 ? arcs[~i].slice().reverse() : arcs[i];
+  const ring = idx => {
+    const pts = [];
+    idx.forEach((ai,k) => { const a = arcPts(ai); for (let j = k ? 1 : 0; j < a.length; j++) pts.push(a[j]); });
+    return pts;
+  };
+  const polysOf = g => g.type === 'Polygon' ? [g.arcs.map(ring)]
+                     : g.type === 'MultiPolygon' ? g.arcs.map(p => p.map(ring)) : [];
+  const obj = topo.objects[objName] || topo.objects[Object.keys(topo.objects)[0]];
+  return obj.geometries.map(g => ({id:g.id, name:g.properties && g.properties.name, polys:polysOf(g)}));
+}
+function unwrapRing(ring){
+  const out = [[ring[0][0], ring[0][1]]];
+  for (let i = 1; i < ring.length; i++){
+    let x = ring[i][0]; const px = out[i-1][0];
+    while (x - px > 180) x -= 360;
+    while (px - x > 180) x += 360;
+    out.push([x, ring[i][1]]);
+  }
+  return out;
+}
+/* split a triangle [x,y,z]*3 (flat) until its longest edge in the lon/lat plane is <= maxLen */
+function subdivide(t, maxLen, out, depth){
+  depth = depth || 0;
+  const ax=t[0],ay=t[1],az=t[2],bx=t[3],by=t[4],bz=t[5],cx=t[6],cy=t[7],cz=t[8];
+  const dab = Math.hypot(bx-ax,by-ay), dbc = Math.hypot(cx-bx,cy-by), dca = Math.hypot(ax-cx,ay-cy);
+  const m = Math.max(dab,dbc,dca);
+  if (m <= maxLen || depth > 8){ for (let i = 0; i < 9; i++) out.push(t[i]); return; }
+  if (m === dab){
+    const mx=(ax+bx)/2,my=(ay+by)/2,mz=(az+bz)/2;
+    subdivide([ax,ay,az,mx,my,mz,cx,cy,cz],maxLen,out,depth+1);
+    subdivide([mx,my,mz,bx,by,bz,cx,cy,cz],maxLen,out,depth+1);
+  } else if (m === dbc){
+    const mx=(bx+cx)/2,my=(by+cy)/2,mz=(bz+cz)/2;
+    subdivide([ax,ay,az,bx,by,bz,mx,my,mz],maxLen,out,depth+1);
+    subdivide([ax,ay,az,mx,my,mz,cx,cy,cz],maxLen,out,depth+1);
+  } else {
+    const mx=(cx+ax)/2,my=(cy+ay)/2,mz=(cz+az)/2;
+    subdivide([ax,ay,az,bx,by,bz,mx,my,mz],maxLen,out,depth+1);
+    subdivide([bx,by,bz,cx,cy,cz,mx,my,mz],maxLen,out,depth+1);
+  }
+}
+/*PURE-END*/
+
+/* ---------- data ---------- */
+const ALL = STATES.concat(EXTRA);
+ALL.forEach(s => { s.areaKm = s.areaKm || s.area * SQMI; s.dens = s.pop / s.areaKm; s.age = s.year ? YEAR - s.year : null; });
+const BY = {}; ALL.forEach(s => { BY[s.id] = s; });
+const EXT_COLOR = [150,120,235];
+
+/* ---------- language ---------- */
+let LANG = 'ru';
+try { const sv = localStorage.getItem('usa-globe-lang'); if (sv === 'en' || sv === 'ru') LANG = sv; } catch (e) { /* storage may be blocked */ }
+const isEn = () => LANG === 'en';
+const L = o => o[LANG];
+const pick2 = a => a[isEn() ? 1 : 0];
+const I18N = {
+  ru: {
+    title:'Глобус англоязычных стран',
+    intro:'Каждый регион вытянут вверх по выбранному показателю. Тяните глобус, колесом мыши меняйте масштаб, нажимайте на регионы.',
+    panelAria:'Управление глобусом', indLabel:'Показатель', tabsAria:'Разделы панели', tabRank:'Рейтинг', tabPuz:'Загадки',
+    src:'США: перепись населения 2020, площадь общая, вместе с водой, плотность считается по ней. Канада, Австралия, Новая Зеландия и Великобритания: округлённые данные. Высота и цвет регионов считаются внутри своей страны, поэтому шкала и рейтинг меняются вместе со страной. Фотографии открываются в новой вкладке по ссылке «Фото».',
+    canvasAria:'Интерактивный 3D-глобус англоязычных стран. Перетаскивайте, чтобы вращать, колесо мыши или кнопки плюс и минус меняют масштаб, стрелки на клавиатуре тоже вращают глобус.',
+    chipsAria:'Быстрый переход', chipUS:'США', chipAK:'Аляска', chipHI:'Гавайи', chipNZ:'Новая Зеландия', chipCA:'Канада', chipAU:'Австралия', chipUK:'Великобритания', zin:'Приблизить', zout:'Отдалить',
+    loading:'Загружаю карту штатов…',
+    noThree:'Не удалось загрузить 3D-библиотеку. Обновите страницу, рейтинг и карточки работают и без неё.',
+    noTopo:'Не удалось загрузить контуры штатов. Проверьте соединение и обновите страницу.',
+    noWebgl:'Не получилось запустить 3D: возможно, в браузере выключен WebGL или не хватило памяти. Рейтинг и карточки работают.',
+    detail:'Подробности:',
+    us:'США', usSub:'50 штатов и федеральный округ. Нажмите на штат на глобусе или в рейтинге, чтобы увидеть, чем он известен.',
+    cSub:'Нажмите на регион на глобусе или в рейтинге, чтобы увидеть, чем он известен.', capital:'Столица: ', dcSub:'Федеральный округ со столицей страны, в состав штатов не входит', extSub:'Это другая страна, она не входит в США. Показана для сравнения.',
+    see:'Что посмотреть', facts:'В цифрах', photo:'Фото ↗', joined:'Вошёл в Союз', popFact:'Население, 2020', areaFact:'Площадь', clear:'Снять выбор',
+    country:'страна', notState:'федеральный округ', fedDist:'федеральный округ',
+    rankTitle:(r,n) => r + ' место из ' + n, orderTitle:n => n + '-й штат из 50',
+    riddle:'Загадка', rebus:'Ребус', ofN:'из', wrong:'Не то. Попробуйте ещё.', right:'Верно.', skip:'Пропустить', show:'Показать на глобусе', next:'Дальше',
+    finish:'Результат', result:(a,b) => 'Решено: ' + a + ' из ' + b, restart:'Начать заново', photoOf:'Фото: ', clueAria:'Ребус: ',
+    verdictHi:'Отличный результат, вы хорошо знаете США.', verdictMid:'Хороший результат. Откройте штаты на глобусе и попробуйте ещё раз.', verdictLow:'Посмотрите штаты на глобусе и попробуйте ещё раз.'
+  },
+  en: {
+    title:'Globe of English-speaking countries',
+    intro:'Each region is pulled upward by the chosen indicator. Drag the globe, zoom with the mouse wheel and click on the regions.',
+    panelAria:'Globe controls', indLabel:'Indicator', tabsAria:'Panel sections', tabRank:'Ranking', tabPuz:'Puzzles',
+    src:'USA: 2020 census, area is total area including water, and density is calculated from it. Canada, Australia, New Zealand and the United Kingdom: rounded figures. Height and colour are scaled within each country, so the scale and ranking change with the country. Photos open in a new tab from the Photos link.',
+    canvasAria:'Interactive 3D globe of English-speaking countries. Drag to rotate, use the mouse wheel or the plus and minus buttons to zoom, and the arrow keys also rotate the globe.',
+    chipsAria:'Quick navigation', chipUS:'USA', chipAK:'Alaska', chipHI:'Hawaii', chipNZ:'New Zealand', chipCA:'Canada', chipAU:'Australia', chipUK:'United Kingdom', zin:'Zoom in', zout:'Zoom out',
+    loading:'Loading the map of the states…',
+    noThree:'Could not load the 3D library. Refresh the page; the ranking and cards work without it.',
+    noTopo:'Could not load the state outlines. Check your connection and refresh the page.',
+    noWebgl:'Could not start 3D: WebGL may be turned off in the browser or memory ran out. The ranking and cards still work.',
+    detail:'Details:',
+    us:'USA', usSub:'50 states and a federal district. Click a state on the globe or in the ranking to see what it is known for.',
+    cSub:'Click a region on the globe or in the ranking to see what it is known for.', capital:'Capital: ', dcSub:'A federal district with the national capital, not part of any state', extSub:'This is a different country, not part of the USA. Shown for comparison.',
+    see:'What to see', facts:'Key facts', photo:'Photos ↗', joined:'Joined the Union', popFact:'Population, 2020', areaFact:'Area', clear:'Clear selection',
+    country:'country', notState:'federal district', fedDist:'federal district',
+    rankTitle:(r,n) => 'rank ' + r + ' of ' + n, orderTitle:n => 'State no. ' + n + ' of 50',
+    riddle:'Riddle', rebus:'Rebus', ofN:'of', wrong:'Not that one. Try again.', right:'Correct.', skip:'Skip', show:'Show on the globe', next:'Next',
+    finish:'Result', result:(a,b) => 'Solved: ' + a + ' of ' + b, restart:'Start over', photoOf:'Photos: ', clueAria:'Rebus: ',
+    verdictHi:'Great result, you know the USA well.', verdictMid:'A good result. Explore the states on the globe and try again.', verdictLow:'Explore the states on the globe and try again.'
+  }
+};
+const T = k => I18N[LANG][k];
+const nm = s => isEn() ? s.en : s.ru;
+const nmFull = s => nm(s) + (s.id === 'DC' ? ' (' + T('fedDist') + ')' : '');
+const capOf = s => isEn() ? s.capEn : s.cap;
+const blurbOf = s => isEn() ? s.blurbEn : s.blurb;
+const placeName = p => isEn() ? p[3] : p[0];
+const placeDesc = p => isEn() ? p[4] : p[1];
+const rankPill = r => isEn() ? '#' + r : r + '-е';
+const ordPill = n => isEn() ? '#' + n : n + '-й';
+
+const fmtPop  = v => v >= 1e6 ? fmtNum(v/1e6,1) + (isEn() ? 'M' : ' млн') : Math.round(v/1e3) + (isEn() ? 'K' : ' тыс.');
+const fmtArea = v => {
+  const en = isEn();
+  return v >= 1e6 ? fmtNum(v/1e6,2) + (en ? 'M km²' : ' млн км²')
+       : v >= 1e4 ? Math.round(v/1e3) + (en ? 'K km²' : ' тыс. км²')
+       : v >= 1e3 ? fmtNum(v/1e3,1) + (en ? 'K km²' : ' тыс. км²')
+       : Math.round(v) + (en ? ' km²' : ' км²');
+};
+const fmtDens = v => (v >= 10 ? fmtInt(v) : fmtNum(v,1)) + (isEn() ? ' people/km²' : ' чел./км²');
+const fmtAge  = v => isEn() ? v + (v === 1 ? ' year' : ' years') : v + ' ' + plural(v,'год','года','лет');
+const shortNum = v => v >= 1e6 ? fmtNum(v/1e6, Number.isInteger(v/1e6) ? 0 : 1) + (isEn() ? 'M' : ' млн') : fmtNum(v/1e3, 0) + (isEn() ? 'K' : ' тыс.');
+
+const IND = [
+  {key:'pop',  label:{ru:'Население',en:'Population'}, note:{ru:'перепись 2020',en:'2020 census'}, legend:{ru:'Население, человек',en:'Population, people'},
+   get:s=>s.pop, scale:'sqrt', fmt:fmtPop, full:v=>fmtInt(v)+(isEn()?' people':' чел.'), ticks:[1e6,1e7,2e7,4e7], tick:shortNum},
+  {key:'area', label:{ru:'Площадь',en:'Area'}, note:{ru:'общая, км²',en:'total, km²'}, legend:{ru:'Площадь, км²',en:'Area, km²'},
+   get:s=>s.areaKm, scale:'sqrt', fmt:fmtArea, full:v=>fmtInt(v)+' '+(isEn()?'km²':'км²'), ticks:[1e5,5e5,1.7e6], tick:shortNum},
+  {key:'dens', label:{ru:'Плотность',en:'Density'}, note:{ru:'человек на км²',en:'people per km²'}, legend:{ru:'Плотность, человек на км²',en:'Density, people per km²'},
+   get:s=>s.dens, scale:'log', fmt:fmtDens, full:v=>fmtDens(v), ticks:[1,10,100,1000], tick:v=>String(v)},
+  {key:'age',  label:{ru:'Возраст штата',en:'Age of state'}, note:{ru:'лет в составе США',en:'years in the USA'}, legend:{ru:'Лет в составе США',en:'Years in the USA'},
+   get:s=>s.age, scale:'lin', fmt:fmtAge, full:v=>fmtAge(v), ticks:[50,100,150,200], tick:v=>String(v)}
+];
+const COUNTRIES = ['us','ca','au','nz','uk'];
+const cOf = s => s.ext ? s.cc : 'us';
+const RANKED = ALL.filter(s => s.id !== 'GBR');
+IND.forEach(ind => {
+  ind.by = {};
+  COUNTRIES.forEach(c => {
+    const list = RANKED.filter(s => cOf(s) === c && ind.get(s) != null)
+                       .sort((a,b) => ind.get(b) - ind.get(a) || (a.order||0) - (b.order||0));
+    const vals = list.map(ind.get), rank = {};
+    list.forEach((s,i) => {
+      const prev = list[i-1];
+      rank[s.id] = (prev && ind.get(prev) === ind.get(s)) ? rank[prev.id] : i + 1;
+    });
+    ind.by[c] = {list, rank, min: vals.length ? Math.min.apply(null, vals) : 0, max: vals.length ? Math.max.apply(null, vals) : 1};
+  });
+});
+IND[0].cand = [1e4,2e4,5e4,1e5,2e5,5e5,1e6,2e6,5e6,1e7,2e7,4e7];
+IND[1].cand = [1e3,5e3,1e4,5e4,1e5,2.5e5,5e5,1e6,2e6,2.5e6];
+IND[2].cand = [0.01,0.1,1,10,100,1000];
+IND[2].tick = v => v < 1 ? fmtNum(v, v < 0.1 ? 2 : 1) : fmtInt(v);
+IND[3].cand = [50,100,150,200];
+function norm(ind, v, c){
+  if (v == null) return null;
+  const b = ind.by[c || app.country];
+  let t;
+  if (b.max === b.min) t = 0.5;
+  else if (ind.scale === 'log') t = (Math.log10(v) - Math.log10(b.min)) / (Math.log10(b.max) - Math.log10(b.min));
+  else if (ind.scale === 'sqrt') t = Math.sqrt(v / b.max);
+  else t = v / b.max;
+  return clamp(t,0,1);
+}
+function ticksFor(ind, c){
+  const b = ind.by[c], out = []; let last = -1;
+  ind.cand.forEach(v => {
+    if (v < b.min || v > b.max) return;
+    const p = norm(ind, v, c);
+    if (p - last >= 0.18 && p >= 0.06){ out.push(v); last = p; }
+  });
+  return out;
+}
+const TOTAL = {};
+COUNTRIES.forEach(c => { const rs = RANKED.filter(s => cOf(s) === c); TOTAL[c] = {pop: rs.reduce((a,s)=>a+s.pop,0), area: rs.reduce((a,s)=>a+s.areaKm,0)}; });
+
+/* ---------- UI (works without WebGL) ---------- */
+const $ = (s, r) => (r || document).querySelector(s);
+const stage = $('#stage'), elInd = $('#ind'), elRank = $('#rank'), elCard = $('#card'),
+      elLegend = $('#legend'), tip = $('#tip'), statusEl = $('#status');
+const desktopMQ = matchMedia('(min-width: 1000px)');
+const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const app = {ind: IND[0], sel: null, country: 'us'};
+let globe = null;
+
+let statusKey = 'loading', statusDetail = '';
+function renderStatus(){
+  if (!statusKey){ statusEl.hidden = true; return; }
+  statusEl.textContent = T(statusKey) + (statusDetail ? ' ' + T('detail') + ' ' + statusDetail : '');
+  statusEl.hidden = false;
+}
+function showStatus(key, detail){ statusKey = key; statusDetail = detail || ''; renderStatus(); }
+
+function renderInd(){
+  elInd.innerHTML = IND.filter(ind => ind.key !== 'age' || app.country === 'us').map(ind =>
+    '<label class="opt"><input type="radio" name="ind" value="' + ind.key + '"' + (ind === app.ind ? ' checked' : '') +
+    '><span><b>' + L(ind.label) + '</b><small>' + L(ind.note) + '</small></span></label>').join('');
+}
+function renderRank(){
+  const ind = app.ind, b = ind.by[app.country];
+  elRank.innerHTML = b.list.map(s => {
+    const v = ind.get(s), t = norm(ind, v, app.country);
+    return '<li><button class="row" type="button" data-id="' + s.id + '" aria-pressed="' + (app.sel === s.id) + '">' +
+      '<span class="n">' + b.rank[s.id] + '</span><span class="nm">' + nmFull(s) + '</span><span class="v">' + ind.fmt(v) + '</span>' +
+      '<span class="bar"><i style="--w:' + (t*100).toFixed(1) + '%;--c:' + rampCss(t) + '"></i></span></button></li>';
+  }).join('');
+}
+function markRank(){
+  elRank.querySelectorAll('.row').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === app.sel)));
+}
+function scrollRank(id){
+  const b = elRank.querySelector('.row[data-id="' + id + '"]');
+  if (b) b.scrollIntoView({block:'nearest'});
+}
+function renderLegend(){
+  const ind = app.ind;
+  let h = '<b>' + L(ind.legend) + ' · ' + T(TOPIC_KEY[app.country]) + '</b><div class="scale"></div><div class="ticks">';
+  ticksFor(ind, app.country).forEach(v => {
+    const p = norm(ind, v, app.country) * 100;
+    h += '<span class="' + (p < 14 ? 'l' : p > 90 ? 'r' : '') + '" style="left:' + p.toFixed(1) + '%">' + ind.tick(v) + '</span>';
+  });
+  elLegend.innerHTML = h + '</div>';
+}
+function photoUrl(q){ return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); }
+function renderCard(){
+  const s = app.sel ? BY[app.sel] : null;
+  let head, sub, body = '', rows = '';
+  const row = (label, val, rk, cur, title) =>
+    '<div class="f' + (cur ? ' cur' : '') + '"><dt>' + label + '</dt><dd>' + val + '</dd><dd class="rk"' + (title ? ' title="' + title + '"' : '') + '>' + rk + '</dd></div>';
+  if (!s){
+    const c = app.country;
+    head = T(TOPIC_KEY[c]); sub = c === 'us' ? T('usSub') : T('cSub');
+    rows += row(T('popFact'), fmtPop(TOTAL[c].pop), '', false);
+    rows += row(T('areaFact'), fmtArea(TOTAL[c].area), '', false);
+    body = '<dl class="facts">' + rows + '</dl>';
+  } else {
+    head = nmFull(s);
+    sub = s.ext ? (nm(s) === L(s.country) ? '' : L(s.country) + ' · ') + T('capital') + capOf(s) : s.year ? T('capital') + capOf(s) : T('dcSub');
+    ['pop','area','dens'].forEach(k => {
+      const ind = IND.find(i => i.key === k), cb = ind.by[cOf(s)], r = cb.rank[s.id];
+      rows += row(L(ind.label), (s.ext ? ind.fmt : ind.full)(ind.get(s)), r ? rankPill(r) : '', ind === app.ind, r ? T('rankTitle')(r, cb.list.length) : '');
+    });
+    if (!s.ext){
+      rows += s.year
+        ? row(T('joined'), isEn() ? String(s.year) : s.year + ' г.', ordPill(s.order), app.ind.key === 'age', T('orderTitle')(s.order))
+        : row(T('joined'), '—', '', false);
+    }
+    body = '<p class="blurb">' + blurbOf(s) + '</p><h3 class="ph">' + T('see') + '</h3><ul class="places">' +
+      s.places.map(p => '<li><a class="place" href="' + photoUrl(p[2]) + '" target="_blank" rel="noopener"><span class="pn">' + placeName(p) +
+        '</span><span class="pd">' + placeDesc(p) + '</span><span class="pl">' + T('photo') + '</span></a></li>').join('') +
+      '</ul><h3 class="ph">' + T('facts') + '</h3><dl class="facts">' + rows + '</dl>';
+  }
+  elCard.innerHTML = '<div class="card-head"><div><h2 class="name">' + head + '</h2><p class="sub">' + sub + '</p></div>' +
+    (s ? '<button class="x" type="button" aria-label="' + T('clear') + '">&times;</button>' : '') + '</div>' + body;
+}
+function setCountry(c){
+  if (!COUNTRIES.includes(c) || c === app.country) return;
+  app.country = c;
+  const was = app.ind;
+  if (app.ind.key === 'age' && c !== 'us') app.ind = IND[0];
+  renderInd(); renderRank(); elRank.scrollTop = 0; renderLegend();
+  if (!app.sel) renderCard();
+  if (globe && was !== app.ind) globe.setIndicator();
+}
+function setIndicator(key){
+  app.ind = IND.find(i => i.key === key) || IND[0];
+  renderRank(); elRank.scrollTop = 0; renderLegend(); renderCard();
+  if (globe) globe.setIndicator();
+}
+function select(id, opts){
+  opts = opts || {};
+  app.sel = id || null;
+  if (app.sel && BY[app.sel]) setTopic(topicOf(BY[app.sel]));
+  markRank(); renderCard();
+  if (globe){
+    globe.setSelected(app.sel);
+    if (app.sel && opts.fly !== false) globe.flyToState(app.sel);
+  }
+  if (app.sel && opts.src === 'globe' && desktopMQ.matches) scrollRank(app.sel);
+  if (app.sel && opts.src === 'list' && !desktopMQ.matches) stage.scrollIntoView({behavior: reduceMQ.matches ? 'auto' : 'smooth', block:'start'});
+}
+elInd.addEventListener('change', e => { if (e.target.name === 'ind') setIndicator(e.target.value); });
+elRank.addEventListener('click', e => { const b = e.target.closest('.row'); if (b) select(b.dataset.id, {src:'list'}); });
+elCard.addEventListener('click', e => { if (e.target.closest('.x')) select(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && app.sel) select(null); });
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.view;
+  setTopic(({us:'us', ak:'us', hi:'us', ca:'ca', au:'au', nz:'nz', uk:'uk'})[v] || 'us');
+  if (globe) globe.flyToView(v);
+}));
+$('#zin').addEventListener('click', () => { if (globe) globe.zoom(0.7); });
+$('#zout').addEventListener('click', () => { if (globe) globe.zoom(1.43); });
+
+/* ---------- puzzles ---------- */
+/* P(kind, emoji clue, [ru, en] question, options (state ids or {ru,en}), index of the right option, state to show, [ru, en] explanation) */
+const P = (k, clue, q, o, a, st, ex) => ({k, clue, q, o, a, st, ex});
+const PUZZLES_OLD = [
+ P('r','',['Я самый большой штат по площади. Меня купили у России в 1867 году, у меня есть ледники, горы и северное сияние. Кто я?','I am the largest state by area. I was bought from Russia in 1867, and I have glaciers, mountains and the northern lights. Who am I?'],['TX','AK','MT','OR'],1,'AK',['Аляска. Её купили у Российской империи за 7,2 млн долларов.','Alaska. It was bought from the Russian Empire for $7.2 million.']),
+ P('b','🍊 🌴 🚀 🐊',['Апельсины, пальмы, космодром и аллигаторы. Что это за штат?','Oranges, palm trees, a spaceport and alligators. Which state is it?'],['NV','VT','FL','ME'],2,'FL',['Флорида, «Солнечный штат». Ракеты стартуют с мыса Канаверал, а аллигаторы живут в болотах Эверглейдс.','Florida, the Sunshine State. Rockets launch from Cape Canaveral, and alligators live in the Everglades.']),
+ P('b','🗿 🗿 🗿 🗿 ⛰️',['Четыре огромных лица в скале. В каком штате находится эта гора?','Four huge faces carved into a mountain. In which state is it?'],['SD','CO','WY','UT'],0,'SD',['Южная Дакота, гора Рашмор. В скале высечены Вашингтон, Джефферсон, Рузвельт и Линкольн.','South Dakota, Mount Rushmore. Carved into the rock are Washington, Jefferson, Roosevelt and Lincoln.']),
+ P('r','',['Я один из самых маленьких штатов, но первым принял Конституцию США в 1787 году. Кто я?','I am one of the smallest states, but I was the first to ratify the U.S. Constitution, in 1787. Who am I?'],['RI','DE','VT','MD'],1,'DE',['Делавэр. Поэтому его называют «Первый штат».','Delaware. That is why it is called the First State.']),
+ P('b','🎰 🏜️ 💡',['Казино, пустыня и море огней по ночам. Какой это штат?','Casinos, desert and a sea of lights at night. Which state is it?'],['AZ','NV','UT','NM'],1,'NV',['Невада. Здесь находится Лас-Вегас.','Nevada. Las Vegas is here.']),
+ P('b','🍑 🥤',['Персики и знаменитая газировка родом из Атланты. Что это за штат?','Peaches and the famous soda that began in Atlanta. Which state is it?'],['AZ','GA','ME','MT'],1,'GA',['Джорджия, «Штат персиков». Coca-Cola появилась в Атланте.','Georgia, the Peach State. Coca-Cola began in Atlanta.']),
+ P('r','',['В моих землях самый известный каньон мира, глубиной до 1,8 километра. Какой я штат?','My lands hold the best-known canyon in the world, up to 1.8 kilometers deep. Which state am I?'],['AZ','UT','CO','NM'],0,'AZ',['Аризона, Гранд-Каньон. Его за миллионы лет прорезала река Колорадо.','Arizona, the Grand Canyon. It was cut over millions of years by the Colorado River.']),
+ P('b','🎸 🤠 🎶',['Гитара, кантри и сцена «Гранд-Оул-Опри». Столица этого жанра, Нашвилл, стоит в штате...','A guitar, country music and the Grand Ole Opry stage. Nashville, the capital of the genre, is in the state of...'],['WY','NV','VT','TN'],3,'TN',['Теннесси. В Нашвилле живёт кантри, а в Мемфисе стоит дом Элвиса Пресли, Грейслэнд.','Tennessee. Country lives in Nashville, and Memphis has Elvis Presley\'s home, Graceland.']),
+ P('b','🧀 🐄 🏍️',['Сыр, молочные фермы и мотоциклы Harley-Davidson из Милуоки. Какой штат?','Cheese, dairy farms and Harley-Davidson motorcycles from Milwaukee. Which state?'],['NV','AZ','WI','FL'],2,'WI',['Висконсин, «Молочная страна»: здесь делают много сыра, а в Милуоки появился Harley-Davidson.','Wisconsin, America\'s Dairyland: lots of cheese is made here, and Harley-Davidson began in Milwaukee.']),
+ P('r','',['Я единственный штат, который целиком стоит на островах. У меня есть вулканы и сёрфинг. Кто я?','I am the only state that stands entirely on islands. I have volcanoes and surfing. Who am I?'],['HI','AK','FL','ME'],0,'HI',['Гавайи. Они вошли в состав США в 1959 году как 50-й штат.','Hawaii. It joined the USA in 1959 as the 50th state.']),
+ P('b','🗽 🍎',['Статуя Свободы и «Большое яблоко», так называют самый известный город. В каком штате он находится?','The Statue of Liberty and the Big Apple, the nickname of the best-known city. In which state is it?'],['CA','TX','NY','VT'],2,'NY',['Нью-Йорк. Город и штат называются одинаково, но столица штата не он, а Олбани.','New York. The city and the state share a name, but the state capital is Albany, not the city.']),
+ P('b','🦞 🌲 ⚓',['Лобстеры, хвойные леса и скалистый берег с маяками. Какой штат?','Lobsters, pine forests and a rocky coast with lighthouses. Which state?'],['ME','TX','NV','AZ'],0,'ME',['Мэн: штат известен ловлей лобстеров и маяками на скалистом побережье.','Maine, known for lobster fishing and lighthouses on its rocky coast.']),
+ P('r','',['Моё прозвище «Страна десяти тысяч озёр», а в одном из моих озёр начинается река Миссисипи. Кто я?','My nickname is the Land of 10,000 Lakes, and in one of my lakes the Mississippi River begins. Who am I?'],['WI','MN','MI','ME'],1,'MN',['Миннесота. Миссисипи вытекает из озера Итаска.','Minnesota. The Mississippi flows out of Lake Itasca.']),
+ P('b','🎷 🎭 🐊',['Джаз, карнавальные маски и болота с аллигаторами. Какой штат?','Jazz, carnival masks and swamps with alligators. Which state?'],['IA','UT','LA','WY'],2,'LA',['Луизиана, Новый Орлеан: родина джаза и карнавала Марди Гра.','Louisiana, New Orleans: the birthplace of jazz and the Mardi Gras carnival.']),
+ P('r','',['Здесь крепость Аламо, ковбои и космический центр в Хьюстоне. Это штат...','Here are the Alamo, cowboys and a space center in Houston. This is the state of...'],['OK','LA','TX','NM'],2,'TX',['Техас, «Штат одинокой звезды».','Texas, the Lone Star State.']),
+ P('b','☕ 🌧️ ✈️',['Кофе, дожди и самолёты Boeing. Какой штат? Не путайте со столицей страны.','Coffee, rain and Boeing airplanes. Which state? Do not confuse it with the nation\'s capital.'],['NV','WA','FL','KS'],1,'WA',['Вашингтон (штат), Сиэтл: здесь появились Starbucks и завод Boeing.','Washington state, Seattle: Starbucks began here, and so did the Boeing factory.']),
+ P('b','⚾ 🌽 🌾',['Бейсбольное поле среди кукурузы, как в фильме «Поле грёз». В каком штате оно находится?','A baseball field among cornfields, like in the film Field of Dreams. In which state is it?'],['NE','IA','KS','IN'],1,'IA',['Айова, город Дайерсвилл.','Iowa, the town of Dyersville.']),
+ P('b','🏎️ 🏁 5️⃣0️⃣0️⃣',['Знаменитая гонка «500 миль» на автодроме, который зовут «Брикъярд». Какой это штат?','The famous 500-mile race at a track nicknamed the Brickyard. Which state is it?'],['FL','IN','NV','AK'],1,'IN',['Индиана: «Индианаполис 500» проходит здесь каждый год.','Indiana: the Indianapolis 500 takes place here every year.']),
+ P('r','',['У меня есть Голливуд, мост Золотые Ворота и гигантские секвойи. Это штат...','I have Hollywood, the Golden Gate Bridge and giant sequoias. This is the state of...'],['CA','OR','WA','NV'],0,'CA',['Калифорния, самый населённый штат страны.','California, the most populous state in the country.']),
+ P('b','♨️ 🐻 🦬',['Первый в мире национальный парк с гейзерами, медведями и бизонами. Основная часть его территории лежит в штате...','The world\'s first national park, with geysers, bears and bison. Most of its territory lies in the state of...'],['VT','WY','FL','NV'],1,'WY',['Вайоминг. Йеллоустон основан в 1872 году.','Wyoming. Yellowstone was founded in 1872.']),
+ P('b','🍁 🥞 🏔️',['Кленовый сироп, оладьи и Зелёные горы. Какой штат?','Maple syrup, pancakes and the Green Mountains. Which state?'],['NV','HI','VT','FL'],2,'VT',['Вермонт. Его название по-французски означает «зелёная гора».','Vermont. Its name means green mountain in French.']),
+ P('b','✈️ 👬 1903',['Где в 1903 году братья Райт впервые поднялись в воздух на самолёте?','Where did the Wright brothers first fly an airplane in 1903?'],['IA','NC','AK','NV'],1,'NC',['Северная Каролина, Китти-Хок. Там стоит мемориал братьев Райт.','North Carolina, Kitty Hawk. The Wright Brothers Memorial stands there.']),
+ P('b','🔔 📜 🏛️',['Колокол Свободы, Декларация независимости и Зал Независимости. Какой штат?','The Liberty Bell, the Declaration of Independence and Independence Hall. Which state?'],['PA','NV','AZ','ME'],0,'PA',['Пенсильвания, Филадельфия: колыбель американской демократии.','Pennsylvania, Philadelphia: the cradle of American democracy.']),
+ P('b','🦀 ⚓ 🌊',['Голубые крабы, военно-морская академия и Чесапикский залив. Какой штат?','Blue crabs, a naval academy and Chesapeake Bay. Which state?'],['CO','AZ','NV','MD'],3,'MD',['Мэриленд. Военно-морская академия США находится в Аннаполисе.','Maryland. The U.S. Naval Academy is in Annapolis.']),
+ P('b','🏇 🥃 🍗',['Скачки «Дерби», бурбон и жареная курица. Какой штат?','The Derby horse race, bourbon and fried chicken. Which state?'],['VT','KY','NV','AK'],1,'KY',['Кентукки: родина бурбона и скачек Кентукки-Дерби.','Kentucky, home of bourbon and the Kentucky Derby.']),
+ P('b','🌪️ 👠 🌾',['Дороти из «Волшебника страны Оз» жила на ферме среди пшеничных полей. В каком штате?','Dorothy from The Wizard of Oz lived on a farm among wheat fields. In which state?'],['ME','HI','KS','NV'],2,'KS',['Канзас. В городе Уомего работает Музей страны Оз.','Kansas. The Oz Museum is in the town of Wamego.']),
+ P('b','🥔 🏔️ 🌲',['Картошка, горы и леса. Это штат...','Potatoes, mountains and forests. This is the state of...'],['FL','HI','NV','ID'],3,'ID',['Айдахо, один из главных производителей картофеля в США.','Idaho, one of the main potato producers in the USA.']),
+ P('b','🥝 🐑 🧙 🌋',['Птица киви, овцы, хоббиты и вулканы. Это не штат, а страна на островах в Тихом океане.','A kiwi bird, sheep, hobbits and volcanoes. This is not a state but a country on islands in the Pacific.'],[{ru:'Новая Зеландия',en:'New Zealand'},{ru:'Австралия',en:'Australia'},{ru:'Ирландия',en:'Ireland'},{ru:'Исландия',en:'Iceland'}],0,'NZ.WK',['Новая Зеландия. Хоббитон снимали для «Властелина колец» недалеко от Матаматы.','New Zealand. Hobbiton was built for The Lord of the Rings near Matamata.']),
+ P('r','',['Я страна, а не штат: меня населяют овцы, а птица киви стала прозвищем моих жителей. Кто я?','I am a country, not a state: sheep live all over me, and the kiwi bird became the nickname of my people. Who am I?'],[{ru:'Исландия',en:'Iceland'},{ru:'Ирландия',en:'Ireland'},{ru:'Новая Зеландия',en:'New Zealand'},{ru:'Австралия',en:'Australia'}],2,'NZ.WG',['Новая Зеландия, страна на двух больших островах.','New Zealand, a country on two large islands.'])
+];
+const ALT = {
+  GA:['грузия'], HI:['гавайские острова','гаваи'], MD:['мериленд','мэрилэнд'], ME:['мен'], TN:['тенесси','теннеси'], KY:['кентуки'], DE:['делавер'],
+  WA:['штат вашингтон','washington state'], IA:['иова'], NC:['nc'], NV:[], SD:['south dakota'], 'New Zealand':['nz','новозеландия']
+};
+const Q = (c, k, clue, q, ans, st, ex) => ({c, k, clue, q, ans, st, ex});
+const PUZZLES = PUZZLES_OLD.map(p => {
+  const o = p.o[p.a];
+  const key = typeof o === 'string' ? o : o.en;
+  const lab = typeof o === 'string' ? [BY[o].ru, BY[o].en] : [o.ru, o.en];
+  return Q(p.st.indexOf('NZ') === 0 ? 'nz' : 'us', p.k, p.clue, p.q, lab.concat(ALT[key] || []), p.st, p.ex);
+}).concat([
+ Q('ca','r','',['Я самая населённая провинция Канады. В моих землях Торонто, столица страны Оттава и канадская сторона Ниагарского водопада. Кто я?','I am the most populous province of Canada. I have Toronto, the national capital Ottawa and the Canadian side of Niagara Falls. Who am I?'],['Онтарио','Ontario'],'CA.ON',['Онтарио. Здесь живёт около 14 млн человек, больше трети населения страны.','Ontario. About 14 million people live here, more than a third of the country.']),
+ Q('ca','b','🍁 🦫 🏒',['Кленовый лист, бобр и хоккей. Что это за страна?','A maple leaf, a beaver and ice hockey. Which country is it?'],['Канада','Canada'],'CA.ON',['Канада. Кленовый лист изображён на её флаге.','Canada. A maple leaf is on its flag.']),
+ Q('ca','b','🐻‍❄️ 🌌 🚂',['Белые медведи, северное сияние и город Черчилл на берегу Гудзонова залива. Какая это провинция?','Polar bears, northern lights and the town of Churchill on Hudson Bay. Which province is it?'],['Манитоба','Manitoba'],'CA.MB',['Манитоба. Черчилл называют столицей белых медведей.','Manitoba. Churchill is called the polar bear capital.']),
+ Q('ca','r','',['В моей провинции говорят в основном по-французски, а над рекой Святого Лаврентия стоит отель-замок Фронтенак. Кто я?','Most people in my province speak French, and the castle-like Chateau Frontenac stands above the St. Lawrence River. Who am I?'],['Квебек','Quebec','Québec'],'CA.QC',['Квебек. Это единственная провинция Канады, где единственный официальный язык французский.','Quebec. It is the only province of Canada where French is the only official language.']),
+ Q('ca','r','',['Я самая маленькая провинция. Здесь разворачивается действие книг про рыжую Энн из Зелёных Мезонинов. Кто я?','I am the smallest province. The books about red-haired Anne of Green Gables are set here. Who am I?'],['Остров Принца Эдуарда','Prince Edward Island','pei','пэи','принца эдуарда'],'CA.PE',['Остров Принца Эдуарда. Его площадь меньше 6000 км².','Prince Edward Island. Its area is under 6,000 km².']),
+ Q('ca','r','',['Я самая большая по площади территория Канады, моё название на языке инуитов значит «наша земля». Кто я?','I am the largest territory of Canada by area, and my name means "our land" in the Inuit language. Who am I?'],['Нунавут','Nunavut'],'CA.NU',['Нунавут. Здесь больше 2 млн км² и всего около 37 тысяч жителей.','Nunavut. It covers over 2 million km² and has only about 37,000 residents.']),
+ Q('ca','b','🏔️ 🌊 ⛷️',['Ванкувер, горы, океан и лыжный курорт Уистлер. Какая это провинция?','Vancouver, mountains, the ocean and the Whistler ski resort. Which province is it?'],['Британская Колумбия','British Columbia','bc','бк'],'CA.BC',['Британская Колумбия, самая западная провинция Канады.','British Columbia, the westernmost province of Canada.']),
+ Q('ca','r','',['Вокруг Реджайны тянутся пшеничные поля, а провинцию называют «хлебной корзиной» Канады. Кто я?','Wheat fields stretch around Regina, and the province is called the breadbasket of Canada. Who am I?'],['Саскачеван','Saskatchewan'],'CA.SK',['Саскачеван. Здесь выращивают значительную часть зерна страны.','Saskatchewan. A large share of the country\'s grain is grown here.']),
+ Q('ca','r','',['Примерно в 1000 году, за 500 лет до Колумба, здесь высаживались викинги. Какой я регион?','Around the year 1000, some 500 years before Columbus, Vikings landed here. Which region am I?'],['Ньюфаундленд и Лабрадор','Newfoundland and Labrador','ньюфаундленд','newfoundland','нл'],'CA.NF',['Ньюфаундленд и Лабрадор. Поселение викингов находится в Л\'Анс-о-Медоуз.','Newfoundland and Labrador. The Viking settlement is at L\'Anse aux Meadows.']),
+ Q('au','r','',['Я самый населённый штат Австралии. В моих землях Сидней с оперой-парусами и Голубые горы. Кто я?','I am the most populous state of Australia. I have Sydney with its sail-shaped opera house and the Blue Mountains. Who am I?'],['Новый Южный Уэльс','New South Wales','nsw'],'AU.NS',['Новый Южный Уэльс. Здесь живёт около трети жителей Австралии.','New South Wales. About a third of Australians live here.']),
+ Q('au','b','🐨 🦘 🪃',['Коала, кенгуру и бумеранг. Что это за страна?','A koala, a kangaroo and a boomerang. Which country is it?'],['Австралия','Australia'],'AU.NS',['Австралия, страна и материк одновременно.','Australia, a country and a continent at once.']),
+ Q('au','b','🪸 🐠 🤿',['Самая большая коралловая система мира у северо-восточного побережья. Какой это штат?','The largest coral reef system in the world, off the northeast coast. Which state is it?'],['Квинсленд','Queensland'],'AU.QL',['Квинсленд. Большой Барьерный риф тянется вдоль его побережья.','Queensland. The Great Barrier Reef stretches along its coast.']),
+ Q('au','r','',['В центре страны, в моих землях, стоит огромная красная скала Улуру. Какая я территория?','In the middle of the country, in my lands, stands the huge red rock Uluru. Which territory am I?'],['Северная территория','Northern Territory','nt'],'AU.NT',['Северная территория. Её столица, Дарвин, стоит на северном побережье.','Northern Territory. Its capital, Darwin, is on the north coast.']),
+ Q('au','r','',['Я остров к югу от материка, здесь живёт тасманийский дьявол. Кто я?','I am an island south of the mainland, home of the Tasmanian devil. Who am I?'],['Тасмания','Tasmania'],'AU.TS',['Тасмания, самый маленький штат Австралии.','Tasmania, the smallest state of Australia.']),
+ Q('au','r','',['Я самый большой штат по площади, моя столица Перт стоит на берегу Индийского океана. Кто я?','I am the largest state by area, and my capital Perth is on the Indian Ocean coast. Who am I?'],['Западная Австралия','Western Australia','wa'],'AU.WA',['Западная Австралия занимает около трети страны.','Western Australia covers about a third of the country.']),
+ Q('au','r','',['Меня окружает штат Новый Южный Уэльс, а в моей столице стоит парламент страны. Кто я?','I am surrounded by New South Wales, and the country\'s parliament sits in my capital. Who am I?'],['Австралийская столичная территория','Australian Capital Territory','act','столичная территория'],'AU.CT',['Австралийская столичная территория, её столица Канберра.','The Australian Capital Territory, with the capital Canberra.']),
+ Q('au','b','☕ 🚋 🌊',['Мельбурн с кофе и трамваями и Большая океанская дорога. Какой это штат?','Melbourne with its coffee and trams, and the Great Ocean Road. Which state is it?'],['Виктория','Victoria'],'AU.VI',['Виктория, самый маленький материковый штат.','Victoria, the smallest mainland state.']),
+ Q('nz','r','',['Деревня хоббитов Хоббитон, где снимали «Властелина колец», стоит в этом регионе. Какой это регион?','The hobbit village Hobbiton, where The Lord of the Rings was filmed, is in this region. Which region is it?'],['Уаикато','Waikato','вайкато'],'NZ.WK',['Уаикато. Хоббитон находится близ города Матамата.','Waikato. Hobbiton is near the town of Matamata.']),
+ Q('nz','r','',['Фьорд Милфорд-Саунд и остров Стюарт лежат в самом южном регионе страны. Какой это регион?','Milford Sound and Stewart Island lie in the southernmost region of the country. Which region is it?'],['Саутленд','Southland'],'NZ.SO',['Саутленд, самый южный регион страны.','Southland, the southernmost region of the country.']),
+ Q('nz','r','',['Крайстчерч и самая высокая гора страны Аораки (Кука) находятся в самом большом регионе. Какой это регион?','Christchurch and the country\'s highest mountain Aoraki (Mount Cook) are in its largest region. Which region is it?'],['Кентербери','Canterbury'],'NZ.CA',['Кентербери, самый большой регион по площади.','Canterbury, the largest region by area.']),
+ Q('nz','r','',['В этом регионе стоит столица страны, один из самых ветреных городов мира. Какой это регион?','The national capital, one of the windiest cities in the world, is in this region. Which region is it?'],['Веллингтон','Wellington'],'NZ.WG',['Веллингтон, регион и город-столица.','Wellington, both a region and the capital city.']),
+ Q('nz','r','',['Самый большой город страны стоит на узком перешейке между двумя морями. Как называется этот регион?','The largest city in the country stands on a narrow isthmus between two seas. What is this region called?'],['Окленд','Auckland'],'NZ.AU',['Окленд, самый населённый регион Новой Зеландии.','Auckland, the most populous region of New Zealand.']),
+ Q('nz','r','',['Курорт Куинстаун и озеро Уакатипу находятся в этом регионе, а его главный город похож на Шотландию. Какой это регион?','Queenstown and Lake Wakatipu are in this region, and its main city has a Scottish feel. Which region is it?'],['Отаго','Otago'],'NZ.OT',['Отаго, главный город которого Данидин.','Otago, whose main city is Dunedin.']),
+ Q('uk','r','',['Я самая большая и населённая часть Великобритании, в моих землях Лондон. Кто я?','I am the largest and most populous part of the United Kingdom, and I contain London. Who am I?'],['Англия','England'],'GB.ENG',['Англия. Здесь живёт больше 80% жителей Великобритании.','England. More than 80% of the people of the United Kingdom live here.']),
+ Q('uk','r','',['В моих землях Эдинбург, озеро Лох-Несс и, как считают, придуманный здесь гольф. Кто я?','I have Edinburgh, Loch Ness and the game of golf, which is believed to have been invented here. Who am I?'],['Шотландия','Scotland'],'GB.SCT',['Шотландия, столица Эдинбург.','Scotland, with the capital Edinburgh.']),
+ Q('uk','r','',['На моём флаге красный дракон, а мой язык называется валлийским. Кто я?','There is a red dragon on my flag, and my language is called Welsh. Who am I?'],['Уэльс','Wales'],'GB.WLS',['Уэльс, столица Кардифф.','Wales, with the capital Cardiff.']),
+ Q('uk','r','',['Белфаст, Дамба гигантов и корабль «Титаник», построенный на моих верфях. Кто я?','Belfast, the Giant\'s Causeway and the ship Titanic, built in my shipyards. Who am I?'],['Северная Ирландия','Northern Ireland'],'GB.NIR',['Северная Ирландия, столица Белфаст.','Northern Ireland, with the capital Belfast.']),
+ Q('uk','b','🕰️ 🚌 ☕',['Биг-Бен, красные двухэтажные автобусы и чай. Что это за страна?','Big Ben, red double-decker buses and tea. Which country is it?'],['Великобритания','United Kingdom','uk','британия','соединенное королевство'],'GB.ENG',['Великобритания, или Соединённое Королевство. Лондон находится в Англии, одной из её четырёх частей.','The United Kingdom. London is in England, one of its four parts.']),
+ Q('uk','b','🐉 🏰 🐑',['Дракон, замки и овцы на зелёных холмах. Какая это часть Великобритании?','A dragon, castles and sheep on green hills. Which part of the United Kingdom is it?'],['Уэльс','Wales'],'GB.WLS',['Уэльс. Красный дракон есть на его флаге.','Wales. A red dragon is on its flag.']),
+ Q('uk','b','⛳ 🏰 🥃',['Гольф, замок и виски. Какая это часть Великобритании?','Golf, a castle and whisky. Which part of the United Kingdom is it?'],['Шотландия','Scotland'],'GB.SCT',['Шотландия, родина виски скотч.','Scotland, the home of Scotch whisky.'])
+]);
+
+Object.assign(I18N.ru, {
+  topicsAria:'Тема загадок', placeholder:'Впишите ответ', check:'Проверить', hint:'Подсказка', giveUp:'Сдаться', answerIs:'Ответ: ',
+  hintFirst:'Первая буква: ', hintWords:'Слов: ', hintLetters:'Всего букв: '
+});
+Object.assign(I18N.en, {
+  topicsAria:'Puzzle topic', placeholder:'Type your answer', check:'Check', hint:'Hint', giveUp:'Give up', answerIs:'Answer: ',
+  hintFirst:'First letter: ', hintWords:'Words: ', hintLetters:'Letters: '
+});
+
+const TOPICS = ['us','ca','au','nz','uk'];
+const TOPIC_KEY = {us:'chipUS', ca:'chipCA', au:'chipAU', nz:'chipNZ', uk:'chipUK'};
+const elPuz = $('#pane-puz'), elRankPane = $('#pane-rank'), tabRank = $('#tab-rank'), tabPuz = $('#tab-puz'), elSc = $('#sc');
+const pzs = {}; TOPICS.forEach(c => { pzs[c] = {i:0, tries:0, ok:false, gave:false, hint:false, score:0}; });
+let topic = 'us';
+function topicOf(s){ return s && s.ext ? s.cc : 'us'; }
+function setTopic(c){ setCountry(c); if (!pzs[c] || c === topic) return; topic = c; renderPuz(); }
+const byTopic = c => PUZZLES.filter(p => p.c === c);
+
+const normA = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zа-я0-9]/g, '');
+function lev(a, b){
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = []; for (let j = 0; j <= n; j++) prev.push(j);
+  for (let i = 1; i <= m; i++){
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur.push(Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1)));
+    prev = cur;
+  }
+  return prev[n];
+}
+function matches(input, answers){
+  const n = normA(input); if (!n) return false;
+  return answers.some(a => {
+    const x = normA(a); if (n === x) return true;
+    const tol = x.length >= 9 ? 2 : x.length >= 5 ? 1 : 0;
+    return tol > 0 && Math.abs(n.length - x.length) <= tol && lev(n, x) <= tol;
+  });
+}
+function hintText(p){
+  const name = p.ans[isEn() ? 1 : 0], words = name.split(/[\s-]+/).filter(Boolean).length;
+  return T('hintFirst') + name.charAt(0).toUpperCase() + '. ' + (words > 1 ? T('hintWords') + words + '. ' : '') + T('hintLetters') + normA(name).length + '.';
+}
+function renderPuz(focusSel, keep){
+  const list = byTopic(topic), st = pzs[topic];
+  const total = TOPICS.reduce((a, c) => a + pzs[c].score, 0);
+  elSc.textContent = total ? total + '/' + PUZZLES.length : '';
+  let h = '<div class="pz-topics" role="group" aria-label="' + T('topicsAria') + '">' + TOPICS.map(c =>
+    '<button class="pz-topic" type="button" data-topic="' + c + '" aria-pressed="' + (c === topic) + '">' + T(TOPIC_KEY[c]) + '</button>').join('') + '</div>';
+  if (st.i >= list.length){
+    const r = st.score / list.length;
+    h += '<div class="pz-end"><b>' + T('result')(st.score, list.length) + '</b><p>' +
+      (r >= 0.85 ? T('verdictHi') : r >= 0.5 ? T('verdictMid') : T('verdictLow')) +
+      '</p><button class="btn" type="button" data-act="restart">' + T('restart') + '</button></div>';
+    elPuz.innerHTML = h;
+    return;
+  }
+  const p = list[st.i], last = st.i === list.length - 1, done = st.ok || st.gave;
+  h += '<div class="pz-meta"><span class="pz-kind">' + (p.k === 'b' ? T('rebus') : T('riddle')) + '</span><span>' + (st.i + 1) + ' ' + T('ofN') + ' ' + list.length + '</span></div>';
+  if (p.clue) h += '<div class="pz-clue" role="img" aria-label="' + T('clueAria') + p.clue + '">' + p.clue + '</div>';
+  h += '<p class="pz-q">' + pick2(p.q) + '</p>';
+  if (!done){
+    h += '<form class="pz-form" id="pz-form" autocomplete="off"><input class="pz-in" id="pz-in" type="text" name="answer" placeholder="' + T('placeholder') + '" aria-label="' + T('placeholder') +
+         '" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn" type="submit">' + T('check') + '</button></form>';
+    if (st.tries) h += '<div class="pz-fb" role="status"><b class="bad">' + T('wrong') + '</b></div>';
+    if (st.hint) h += '<div class="pz-fb">' + hintText(p) + '</div>';
+    h += '<div class="pz-act"><button class="btn" type="button" data-act="hint">' + T('hint') + '</button><button class="btn" type="button" data-act="giveup">' + T('giveUp') + '</button></div>';
+  } else {
+    const stObj = BY[p.st], first = stObj && stObj.places[0];
+    h += '<div class="pz-fb" role="status">' + (st.ok ? '<b class="ok">' + T('right') + '</b> ' : '<b>' + T('answerIs') + '</b>') + pick2(p.ex) + '</div><div class="pz-act">' +
+      '<button class="btn" type="button" data-act="show">' + T('show') + '</button>' +
+      (first ? '<a class="btn" href="' + photoUrl(first[2]) + '" target="_blank" rel="noopener">' + T('photoOf') + placeName(first) + ' ↗</a>' : '') +
+      '<button class="btn" type="button" data-act="next">' + (last ? T('finish') : T('next')) + '</button></div>';
+  }
+  elPuz.innerHTML = h;
+  const inp = elPuz.querySelector('#pz-in'); if (inp && keep) inp.value = keep;
+  const fe = focusSel && elPuz.querySelector(focusSel); if (fe) fe.focus({preventScroll:true});
+}
+const curVal = () => { const i = elPuz.querySelector('#pz-in'); return i ? i.value : ''; };
+elPuz.addEventListener('submit', e => {
+  e.preventDefault();
+  const st = pzs[topic], p = byTopic(topic)[st.i]; if (!p || st.ok || st.gave) return;
+  const v = curVal(); if (!v.trim()) return;
+  if (matches(v, p.ans)){ st.ok = true; st.score++; renderPuz('[data-act="next"]'); }
+  else { st.tries++; renderPuz('#pz-in'); const i = elPuz.querySelector('#pz-in'); if (i){ i.value = v; i.select(); } }
+});
+elPuz.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const st = pzs[topic], p = byTopic(topic)[st.i];
+  if (b.dataset.topic){ setTopic(b.dataset.topic); return; }
+  const act = b.dataset.act;
+  if (act === 'hint'){ st.hint = true; renderPuz('#pz-in', curVal()); }
+  else if (act === 'giveup'){ st.gave = true; renderPuz('[data-act="next"]'); }
+  else if (act === 'next'){ st.i++; st.tries = 0; st.ok = false; st.gave = false; st.hint = false; renderPuz('#pz-in'); }
+  else if (act === 'show' && p){ select(p.st, {src:'list'}); }
+  else if (act === 'restart'){ st.i = 0; st.tries = 0; st.ok = false; st.gave = false; st.hint = false; st.score = 0; renderPuz('#pz-in'); }
+});
+function showTab(name, focus){
+  const puz = name === 'puz';
+  tabRank.setAttribute('aria-selected', String(!puz)); tabPuz.setAttribute('aria-selected', String(puz));
+  elRankPane.hidden = puz; elPuz.hidden = !puz;
+  if (focus) (puz ? tabPuz : tabRank).focus();
+}
+tabRank.addEventListener('click', () => showTab('rank'));
+tabPuz.addEventListener('click', () => showTab('puz'));
+$('.tabs').addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'){ e.preventDefault(); showTab(e.target === tabRank ? 'puz' : 'rank', true); }
+});
+
+/* ---------- applying the language ---------- */
+function applyLang(){
+  LOC = isEn() ? 'en-US' : 'ru-RU';
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = T(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', T(el.dataset.i18nAria)); });
+  document.querySelectorAll('[data-lang]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)); });
+  const st = elRank.scrollTop;
+  renderInd(); renderRank(); renderLegend(); renderCard(); renderPuz(); renderStatus();
+  elRank.scrollTop = st; tip.hidden = true;
+}
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.lang === LANG) return;
+  LANG = b.dataset.lang;
+  try { localStorage.setItem('usa-globe-lang', LANG); } catch (e) { /* storage may be blocked */ }
+  applyLang();
+}));
+applyLang();
+
+/* ---------- loading the geometry ---------- */
+function loadScript(src){
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('load ' + src));
+    document.head.appendChild(s);
+  });
+}
+function ukNations(topo){
+  const geoms = (topo.objects.gbr || topo.objects[Object.keys(topo.objects)[0]]).geometries;
+  const feats = decodeTopo(topo, 'gbr');
+  const S = ['ayrshire','ayshire','dunbartonshire','lothian','lanarkshire','renfrewshire','aberdeen','angus','argyll','clackmannan','dumfries','dundee','edinburgh','falkirk','fife','glasgow','highland','inverclyde','moray','orkney','perth','kinross','shetland','stirling','borders','eilean','western isles','galloway'];
+  const W = ['blaenau','bridgend','caerphilly','cardiff','carmarthen','ceredigion','conwy','denbigh','flintshire','gwynedd','anglesey','merthyr','monmouth','neath','newport','pembroke','powys','rhondda','swansea','torfaen','glamorgan','wrexham'];
+  const skip = ['isle of man','jersey','guernsey','alderney','sark'];
+  const groups = {'GB.ENG':[], 'GB.SCT':[], 'GB.WLS':[], 'GB.NIR':[]};
+  feats.forEach((f, i) => {
+    const name = String(f.name || '').toLowerCase();
+    if (skip.indexOf(name) >= 0 || !f.polys.length) return;
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    f.polys.forEach(poly => poly[0].forEach(p => { a = Math.min(a,p[0]); b = Math.max(b,p[0]); c = Math.min(c,p[1]); d = Math.max(d,p[1]); }));
+    const cx = (a + b) / 2, cy = (c + d) / 2;
+    let k = 'GB.ENG';
+    if (name === 'northern ireland' || (cx < -5.2 && cy > 54 && cy < 55.4)) k = 'GB.NIR';
+    else if (name === 'scotland' || S.some(x => name.indexOf(x) >= 0) || cy > 55.95) k = 'GB.SCT';
+    else if (name === 'wales' || W.some(x => name.indexOf(x) >= 0)) k = 'GB.WLS';
+    groups[k].push(i);
+  });
+  const out = [];
+  Object.keys(groups).forEach(k => {
+    const idx = groups[k]; if (!idx.length) return;
+    let polys = null;
+    try {
+      if (window.topojson && window.topojson.merge){
+        const m = window.topojson.merge(topo, idx.map(i => geoms[i]));
+        polys = m.type === 'MultiPolygon' ? m.coordinates : m.type === 'Polygon' ? [m.coordinates] : null;
+      }
+    } catch (e) { polys = null; }
+    if (!polys || !polys.length){ polys = []; idx.forEach(i => feats[i].polys.forEach(p => polys.push(p))); }
+    out.push({id:k, name:k, polys});
+  });
+  return out;
+}
+async function loadExtras(){
+  try {
+    if (!window.d3) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js');
+    if (!window.topojson) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js');
+  } catch (e) { /* the country files may still work */ }
+  const files = [['nzl','nzlTopo'], ['aus','ausTopo'], ['can','canTopo']];
+  for (const f of files){
+    try {
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.' + f[0] + '.min.js');
+      let topo = window.Datamap && window.Datamap.prototype[f[1]];
+      if (typeof topo === 'string') topo = JSON.parse(topo);
+      if (topo && topo.objects && globe) globe.addRegions(decodeTopo(topo, f[0]));
+    } catch (e) { console.error(e); }
+  }
+  let ukOk = false;
+  try {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.gbr.min.js');
+    let topo = window.Datamap && window.Datamap.prototype.gbrTopo;
+    if (typeof topo === 'string') topo = JSON.parse(topo);
+    if (topo && topo.objects && globe){
+      const nations = ukNations(topo);
+      if (nations.length){ globe.addRegions(nations); ukOk = true; }
+    }
+  } catch (e) { console.error(e); }
+  if (!ukOk && globe) globe.addWorld('GBR');
+}
+async function loadTopo(){
+  const groups = [
+    ['https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.all.min.js'],
+    ['https://cdn.jsdelivr.net/npm/datamaps@0.5.9/dist/datamaps.all.min.js'],
+    ['https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js',
+     'https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js',
+     'https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.all.min.js']
+  ];
+  for (const g of groups){
+    try {
+      for (const src of g) await loadScript(src);
+      if (window.Datamap && window.Datamap.prototype.usaTopo) return window.Datamap.prototype;
+    } catch (e) { /* try the next source */ }
+  }
+  throw new Error('topo');
+}
+
+/* ---------- the globe ---------- */
+function createGlobe(proto){
+  const parse = v => typeof v === 'string' ? JSON.parse(v) : v;
+  const usFeatures = decodeTopo(parse(proto.usaTopo), 'usa');
+  let worldFeatures = [];
+  try { if (proto.worldTopo) worldFeatures = decodeTopo(parse(proto.worldTopo), 'world'); } catch (e) { worldFeatures = []; }
+  usFeatures.forEach(f => f.polys.forEach(p => p.forEach(r => r.forEach(pt => { if (pt[0] > 0) pt[0] -= 360; }))));
+
+  const canvas = $('#gl');
+  const lowPower = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform || ''));
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+  canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); showStatus('noWebgl'); });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.04, 200);
+
+  // backdrop
+  (function(){
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(256,230,10,256,256,360);
+    g.addColorStop(0,'#16245a'); g.addColorStop(.55,'#0a1233'); g.addColorStop(1,'#050918');
+    x.fillStyle = g; x.fillRect(0,0,512,512);
+    scene.background = new THREE.CanvasTexture(c);
+  })();
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.62); sun.position.set(-2.2, 2.4, 3.2); scene.add(sun);
+
+  // stars
+  (function(){
+    const n = 700, a = new Float32Array(n*3);
+    for (let i = 0; i < n; i++){
+      const u = Math.random()*2 - 1, th = Math.random()*Math.PI*2, r = 40 + Math.random()*40, q = Math.sqrt(1 - u*u);
+      a[3*i] = r*q*Math.cos(th); a[3*i+1] = r*u; a[3*i+2] = r*q*Math.sin(th);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a,3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({color:0xaabbff, size:1.3, sizeAttenuation:false, transparent:true, opacity:.65})));
+  })();
+
+  const world = new THREE.Group(); scene.add(world);
+
+  // earth texture
+  function paintTexture(){
+    const maxT = renderer.capabilities.maxTextureSize || 2048;
+    const W = Math.min(lowPower ? 2048 : 4096, maxT), H = W/2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const X = lon => (lon + 180) / 360 * W, Y = lat => (90 - lat) / 180 * H;
+    const og = x.createLinearGradient(0,0,0,H);
+    og.addColorStop(0,'#0a1431'); og.addColorStop(.5,'#0d1a40'); og.addColorStop(1,'#0a1431');
+    x.fillStyle = og; x.fillRect(0,0,W,H);
+    x.lineWidth = W/3000;
+    for (let lon = -180; lon <= 180; lon += 10){
+      x.strokeStyle = lon % 30 === 0 ? 'rgba(130,160,255,.20)' : 'rgba(130,160,255,.09)';
+      x.beginPath(); x.moveTo(X(lon),0); x.lineTo(X(lon),H); x.stroke();
+    }
+    for (let lat = -80; lat <= 80; lat += 10){
+      x.strokeStyle = lat % 30 === 0 ? 'rgba(130,160,255,.20)' : 'rgba(130,160,255,.09)';
+      x.beginPath(); x.moveTo(0,Y(lat)); x.lineTo(W,Y(lat)); x.stroke();
+    }
+    function drawFeatures(list, fill, stroke, lw){
+      x.fillStyle = fill; x.strokeStyle = stroke; x.lineWidth = lw;
+      list.forEach(f => {
+        [-360, 0, 360].forEach(off => {
+          x.beginPath();
+          f.polys.forEach(poly => poly.forEach(r => {
+            if (r.length < 3) return;
+            const u = unwrapRing(r);
+            if (Math.abs(u[u.length-1][0] - u[0][0]) > 180){ u.push([u[u.length-1][0], -90], [u[0][0], -90]); }
+            u.forEach((p,i) => { const px = X(p[0] + off), py = Y(p[1]); if (i) x.lineTo(px,py); else x.moveTo(px,py); });
+            x.closePath();
+          }));
+          x.fill('evenodd'); x.stroke();
+        });
+      });
+    }
+    drawFeatures(worldFeatures.filter(f => f.id !== 'USA'), '#1c2c5b', 'rgba(110,140,230,.45)', W/2600);
+    drawFeatures(usFeatures, '#233569', 'rgba(110,140,230,.55)', W/2600);
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = Math.min(lowPower ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  }
+  const globe3 = new THREE.Mesh(new THREE.SphereGeometry(1, lowPower ? 80 : 128, lowPower ? 56 : 96), new THREE.MeshLambertMaterial({map: paintTexture()}));
+  world.add(globe3);
+
+  // atmosphere
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.13, 64, 48), new THREE.ShaderMaterial({
+    uniforms:{uColor:{value:new THREE.Color(0x4f7cff)}},
+    vertexShader:'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader:'varying vec3 vN; uniform vec3 uColor; void main(){ float d = clamp(-vN.z / 0.5, 0.0, 1.0); float i = d * d * 0.95; gl_FragColor = vec4(uColor * i, 1.0); }',
+    side:THREE.BackSide, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false
+  })));
+
+  // extruded states
+  const HMIN = 0.008, HMAX = 0.15, NEUTRAL = [62,74,122], AN_DUR = 750;
+  const llDir = (lon,lat) => { const a = rad(lon), b = rad(lat), cl = Math.cos(b); return [cl*Math.cos(a), Math.sin(b), -cl*Math.sin(a)]; };
+
+  function buildState(f, minBox){
+    const caps = [], walls = [], rings = [];
+    const clean = r => {
+      const out = [];
+      r.forEach(p => { const q = out[out.length-1]; if (!q || Math.abs(q[0]-p[0]) > 1e-5 || Math.abs(q[1]-p[1]) > 1e-5) out.push(p); });
+      if (out.length > 1){ const a = out[0], b = out[out.length-1]; if (Math.abs(a[0]-b[0]) < 1e-5 && Math.abs(a[1]-b[1]) < 1e-5) out.pop(); }
+      return out;
+    };
+    let keepIdx = -1;
+    if (minBox){
+      let best = -1;
+      f.polys.forEach((poly, i) => {
+        let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+        poly[0].forEach(p => { a = Math.min(a,p[0]); b = Math.max(b,p[0]); c = Math.min(c,p[1]); d = Math.max(d,p[1]); });
+        poly._ar = (b - a) * (d - c);
+        if (poly._ar > best){ best = poly._ar; keepIdx = i; }
+      });
+    }
+    f.polys.forEach((poly, pi) => {
+      if (minBox && pi !== keepIdx && poly._ar < minBox) return;
+      const outer = clean(poly[0]); if (outer.length < 3) return;
+      const holes = poly.slice(1).map(clean).filter(h => h.length >= 3);
+      let g;
+      try {
+        const shape = new THREE.Shape(outer.map(p => new THREE.Vector2(p[0], p[1])));
+        holes.forEach(h => shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], p[1])))));
+        g = new THREE.ExtrudeGeometry(shape, {depth:1, bevelEnabled:false, steps:1, curveSegments:1});
+      } catch (e) { return; }
+      rings.push(outer); holes.forEach(h => rings.push(h));
+      const a = g.attributes.position.array;
+      for (let i = 0; i + 8 < a.length; i += 9){
+        const t = [a[i],a[i+1],a[i+2],a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8]];
+        if (t[2] > .99 && t[5] > .99 && t[8] > .99) subdivide(t, 2.2, caps);
+        else if (t[2] < .01 && t[5] < .01 && t[8] < .01) { /* bottom face, never seen */ }
+        else subdivide(t, 2.2, walls);
+      }
+      g.dispose();
+    });
+    if (!caps.length) return null;
+    // make sure caps wind counter-clockwise in the lon/lat plane (outward on the sphere)
+    if ((caps[3]-caps[0])*(caps[7]-caps[1]) - (caps[4]-caps[1])*(caps[6]-caps[0]) < 0){
+      [caps, walls].forEach(arr => { for (let i = 0; i + 8 < arr.length; i += 9) for (let k = 0; k < 3; k++){ const tmp = arr[i+3+k]; arr[i+3+k] = arr[i+6+k]; arr[i+6+k] = tmp; } });
+    }
+    const all = caps.concat(walls), nCap = caps.length/3, n = all.length/3;
+    const dir = new Float32Array(n*3), zf = new Float32Array(n), pos = new Float32Array(n*3), nor = new Float32Array(n*3);
+    for (let i = 0; i < n; i++){
+      const d = llDir(all[3*i], all[3*i+1]);
+      dir[3*i] = d[0]; dir[3*i+1] = d[1]; dir[3*i+2] = d[2]; zf[i] = all[3*i+2];
+    }
+    nor.set(dir.subarray(0, nCap*3));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor,3));
+    const mat = new THREE.MeshLambertMaterial({color:0x888888, side:THREE.DoubleSide});
+    const mesh = new THREE.Mesh(geo, mat); mesh.userData.id = f.id;
+
+    // outlines
+    const seg = [];
+    rings.forEach(r => { for (let i = 0; i < r.length; i++){ const p = r[i], q = r[(i+1) % r.length]; seg.push(p[0],p[1],q[0],q[1]); } });
+    const nl = seg.length/2, ldir = new Float32Array(nl*3), lpos = new Float32Array(nl*3);
+    for (let i = 0; i < nl; i++){ const d = llDir(seg[2*i], seg[2*i+1]); ldir[3*i] = d[0]; ldir[3*i+1] = d[1]; ldir[3*i+2] = d[2]; }
+    const lgeo = new THREE.BufferGeometry(); lgeo.setAttribute('position', new THREE.BufferAttribute(lpos,3));
+    const lmat = new THREE.LineBasicMaterial({color:0xcfdcff, transparent:true, opacity:.5, depthWrite:false});
+    const line = new THREE.LineSegments(lgeo, lmat); line.frustumCulled = false;
+
+    // centre and size
+    let best = null, ba = -1, mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+    rings.forEach(r => {
+      let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+      r.forEach(p => { a = Math.min(a,p[0]); b = Math.max(b,p[0]); c = Math.min(c,p[1]); d = Math.max(d,p[1]); });
+      mnx = Math.min(mnx,a); mxx = Math.max(mxx,b); mny = Math.min(mny,c); mxy = Math.max(mxy,d);
+      if ((b-a)*(d-c) > ba){ ba = (b-a)*(d-c); best = [(a+b)/2, (c+d)/2]; }
+    });
+    const clat = (mny + mxy) / 2;
+    const sizeDeg = Math.max((mxx - mnx) * Math.cos(rad(clat)), mxy - mny);
+    return {id:f.id, n, nCap, dir, zf, pos, nor, geo, mat, mesh, line, lmat, lgeo, ldir, lpos, nl,
+            lon:best[0], lat:best[1], sizeDeg,
+            hCur:HMIN, hFrom:HMIN, hTo:HMIN, cCur:NEUTRAL.slice(), cFrom:NEUTRAL.slice(), cTo:NEUTRAL.slice()};
+  }
+
+  const ST = [], STMAP = {}, pickables = [globe3];
+  function buildRegions(feats){
+    const added = [];
+    feats.forEach(f => {
+      const s = BY[f.id];
+      if (!s || STMAP[f.id] || (s.geoName && s.geoName !== f.name)) return;
+      try {
+        const o = buildState(f, s.ext ? (lowPower ? 0.7 : 0.25) : 0); if (!o) return;
+        ST.push(o); STMAP[o.id] = o; world.add(o.mesh); world.add(o.line); pickables.push(o.mesh); added.push(o);
+      } catch (err) { console.error(err); }
+    });
+    return added;
+  }
+  buildRegions(usFeatures);
+  if (!ST.length) throw new Error('no states');
+
+  // beacon for the tiny District of Columbia
+  let beacon = null;
+  if (STMAP.DC){
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3),3));
+    beacon = new THREE.Points(g, new THREE.PointsMaterial({color:0xffffff, size:6, sizeAttenuation:false}));
+    beacon.frustumCulled = false; beacon.userData.id = 'DC'; world.add(beacon);
+  }
+
+  function applyGeom(o, h){
+    const base = 0.998, span = h + 0.002, n = o.n, dir = o.dir, zf = o.zf, pos = o.pos;
+    for (let i = 0; i < n; i++){
+      const r = base + zf[i]*span;
+      pos[3*i] = dir[3*i]*r; pos[3*i+1] = dir[3*i+1]*r; pos[3*i+2] = dir[3*i+2]*r;
+    }
+    const nor = o.nor;
+    for (let i = o.nCap; i + 2 < n; i += 3){
+      const a = 3*i, b = a + 3, c = a + 6;
+      const ux = pos[b]-pos[a], uy = pos[b+1]-pos[a+1], uz = pos[b+2]-pos[a+2];
+      const vx = pos[c]-pos[a], vy = pos[c+1]-pos[a+1], vz = pos[c+2]-pos[a+2];
+      let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+      const l = Math.hypot(nx,ny,nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (let k = 0; k < 3; k++){ nor[a+3*k] = nx; nor[a+3*k+1] = ny; nor[a+3*k+2] = nz; }
+    }
+    o.geo.attributes.position.needsUpdate = true;
+    o.geo.attributes.normal.needsUpdate = true;
+    o.geo.computeBoundingSphere();
+    const lr = 1 + h + 0.0009, ld = o.ldir, lp = o.lpos;
+    for (let i = 0; i < o.nl; i++){ lp[3*i] = ld[3*i]*lr; lp[3*i+1] = ld[3*i+1]*lr; lp[3*i+2] = ld[3*i+2]*lr; }
+    o.lgeo.attributes.position.needsUpdate = true;
+    if (o.id === 'DC' && beacon){
+      const r = 1 + h + 0.004, b = beacon.geometry.attributes.position.array;
+      b[0] = o.dir[0]*r; b[1] = o.dir[1]*r; b[2] = o.dir[2]*r;
+      beacon.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  let selId = null, hoverId = null, dirty = true, animating = false, animStart = 0;
+  function applyColor(o){
+    const dim = (selId && selId !== o.id) ? 0.55 : 1, k = dim/255, c = o.cCur;
+    o.mat.color.setRGB(c[0]*k, c[1]*k, c[2]*k);
+    const em = (o.id === hoverId ? 0.26 : 0) + (o.id === selId ? 0.22 : 0);
+    o.mat.emissive.setRGB(c[0]/255*em, c[1]/255*em, c[2]/255*em);
+    o.lmat.color.set(o.id === selId ? 0xffffff : 0xcfdcff);
+    o.lmat.opacity = o.id === selId ? 0.95 : (selId ? 0.28 : 0.5);
+  }
+  function target(s){
+    const t = norm(app.ind, app.ind.get(s), cOf(s));
+    return t == null ? {h:HMIN, c:NEUTRAL} : {h:HMIN + (HMAX - HMIN)*t, c:rampRGB(t)};
+  }
+  function startAnim(instant){
+    ST.forEach(o => {
+      const t = target(BY[o.id]);
+      o.hFrom = o.hCur; o.cFrom = o.cCur.slice(); o.hTo = t.h; o.cTo = t.c;
+      if (instant){ o.hCur = t.h; o.cCur = t.c.slice(); applyGeom(o, o.hCur); applyColor(o); }
+    });
+    if (!instant){ animating = true; animStart = performance.now(); }
+    dirty = true;
+  }
+  function stepAnim(now){
+    const p = clamp((now - animStart)/AN_DUR, 0, 1), e = ease(p);
+    ST.forEach(o => {
+      o.hCur = lerp(o.hFrom, o.hTo, e);
+      o.cCur = [lerp(o.cFrom[0],o.cTo[0],e), lerp(o.cFrom[1],o.cTo[1],e), lerp(o.cFrom[2],o.cTo[2],e)];
+      applyGeom(o, o.hCur); applyColor(o);
+    });
+    if (p >= 1) animating = false;
+    dirty = true;
+  }
+
+  // camera and view
+  const view = {lon:-98, lat:38, D:3};
+  let userZoomed = false, fly = null, inertia = null, size = {w:1, h:1}, shift = 0;
+  const fitD = () => 1 + clamp(2.2 / camera.aspect, 1.4, 3.4);
+  const MIN_D = 1.3, MAX_D = 5;
+  const wrapLon = l => ((l + 540) % 360) - 180;
+
+  function resize(){
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    size = {w, h};
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    shift = desktopMQ.matches ? Math.round(Math.min(110, w*0.13)) : 0;
+    if (shift) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    if (!userZoomed && !fly) view.D = fitD();
+    dirty = true;
+  }
+  new ResizeObserver(resize).observe(stage);
+  desktopMQ.addEventListener && desktopMQ.addEventListener('change', resize);
+
+  function flyTo(t, dur){
+    inertia = null;
+    const to = {lon:t.lon, lat:clamp(t.lat,-80,80), D:clamp(t.D, MIN_D, MAX_D)};
+    if (reduceMQ.matches){ view.lon = wrapLon(to.lon); view.lat = to.lat; view.D = to.D; fly = null; dirty = true; return; }
+    const d = ((to.lon - view.lon + 540) % 360) - 180;
+    fly = {t0:performance.now(), dur:dur || 950, from:{lon:view.lon, lat:view.lat, D:view.D}, to:{lon:view.lon + d, lat:to.lat, D:to.D}};
+  }
+  function zoomBy(f){
+    userZoomed = true; fly = null;
+    view.D = clamp(1 + (view.D - 1)*f, MIN_D, MAX_D); dirty = true;
+  }
+  function panBy(dx, dy){
+    const rpp = 2*(view.D - 1)*Math.tan(rad(camera.fov/2)) / size.h;
+    const cl = Math.max(0.3, Math.cos(rad(view.lat)));
+    view.lon = wrapLon(view.lon - deg(dx*rpp/cl));
+    view.lat = clamp(view.lat + deg(dy*rpp), -80, 80);
+    dirty = true;
+  }
+
+  // picking
+  const ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.012;
+  const ndc = new THREE.Vector2();
+  if (beacon) pickables.push(beacon);
+  function pick(cx, cy){
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((cx - r.left)/r.width)*2 - 1, -((cy - r.top)/r.height)*2 + 1);
+    world.rotation.set(rad(view.lat), -(rad(view.lon) + Math.PI/2), 0);
+    world.updateMatrixWorld(true); camera.position.z = view.D; camera.updateMatrixWorld(true);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(pickables, false);
+    if (!hits.length) return null;
+    const ob = hits[0].object;
+    return ob === globe3 ? 'ocean' : ob.userData.id;
+  }
+  function showTip(id, cx, cy){
+    if (!id || id === 'ocean'){ tip.hidden = true; return; }
+    const s = BY[id], v = app.ind.get(s);
+    tip.innerHTML = '<b>' + nmFull(s) + '</b><span>' + (s.ext && nm(s) !== L(s.country) ? L(s.country) + ' · ' : '') + (v == null ? (s.ext ? '' : T('notState')) : app.ind.fmt(v)) + '</span>';
+    tip.hidden = false;
+    const r = stage.getBoundingClientRect();
+    let x = cx - r.left + 14, y = cy - r.top + 16;
+    if (x + tip.offsetWidth > r.width - 8) x = cx - r.left - tip.offsetWidth - 14;
+    if (y + tip.offsetHeight > r.height - 8) y = cy - r.top - tip.offsetHeight - 14;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  }
+  function setHover(id){
+    const next = id && id !== 'ocean' ? id : null;
+    if (next === hoverId) return;
+    const prev = hoverId; hoverId = next;
+    if (prev && STMAP[prev]) applyColor(STMAP[prev]);
+    if (next && STMAP[next]) applyColor(STMAP[next]);
+    dirty = true;
+  }
+
+  // pointer input
+  const pointers = new Map();
+  let drag = null, pinch = null, hoverQueued = false, lastMove = null;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    fly = null; inertia = null; tip.hidden = true;
+    if (pointers.size === 1){
+      drag = {sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, moved:false, t:performance.now(), vx:0, vy:0, lt:performance.now()};
+      canvas.style.cursor = 'grabbing';
+    } else if (pointers.size === 2){
+      const p = Array.from(pointers.values());
+      pinch = {d:Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y), s:view.D - 1};
+      drag = null;
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pinch && pointers.size >= 2){
+      const p = Array.from(pointers.values()), d = Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
+      userZoomed = true;
+      view.D = clamp(1 + pinch.s * pinch.d / Math.max(d, 1), MIN_D, MAX_D); dirty = true;
+      return;
+    }
+    if (drag){
+      const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly, now = performance.now();
+      if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
+      if (drag.moved){
+        panBy(dx, dy);
+        const dt = Math.max(1, now - drag.lt);
+        drag.vx = 0.8*drag.vx + 0.2*dx/dt; drag.vy = 0.8*drag.vy + 0.2*dy/dt;
+      }
+      drag.lx = e.clientX; drag.ly = e.clientY; drag.lt = now;
+      return;
+    }
+    if (e.pointerType === 'mouse'){
+      lastMove = {x:e.clientX, y:e.clientY};
+      if (!hoverQueued){
+        hoverQueued = true;
+        requestAnimationFrame(() => {
+          hoverQueued = false;
+          if (!lastMove || drag) return;
+          const id = pick(lastMove.x, lastMove.y);
+          setHover(id); showTip(id, lastMove.x, lastMove.y);
+          canvas.style.cursor = id && id !== 'ocean' ? 'pointer' : 'grab';
+        });
+      }
+    }
+  });
+  function endPointer(e){
+    const wasDrag = drag;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (wasDrag && pointers.size === 0){
+      drag = null; canvas.style.cursor = 'grab';
+      if (!wasDrag.moved && e.type === 'pointerup'){
+        const id = pick(e.clientX, e.clientY);
+        if (id && id !== 'ocean') select(id, {src:'globe'}); else if (id === 'ocean') select(null);
+      } else if (wasDrag.moved && !reduceMQ.matches && Math.hypot(wasDrag.vx, wasDrag.vy) > 0.05 && performance.now() - wasDrag.lt < 80){
+        inertia = {vx:wasDrag.vx, vy:wasDrag.vy};
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !drag){ setHover(null); tip.hidden = true; lastMove = null; } });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0013)); }, {passive:false});
+  canvas.addEventListener('keydown', e => {
+    const step = 6 * ((view.D - 1) / 1.6);
+    const k = e.key;
+    if (k === 'ArrowLeft') view.lon = wrapLon(view.lon - step);
+    else if (k === 'ArrowRight') view.lon = wrapLon(view.lon + step);
+    else if (k === 'ArrowUp') view.lat = clamp(view.lat + step, -80, 80);
+    else if (k === 'ArrowDown') view.lat = clamp(view.lat - step, -80, 80);
+    else if (k === '+' || k === '=') zoomBy(0.8);
+    else if (k === '-' || k === '_') zoomBy(1.25);
+    else return;
+    e.preventDefault(); fly = null; dirty = true;
+  });
+
+  // render loop
+  function draw(){
+    world.rotation.set(rad(view.lat), -(rad(view.lon) + Math.PI/2), 0);
+    camera.position.z = view.D;
+    renderer.render(scene, camera);
+  }
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(64, now - last); last = now;
+    if (fly){
+      const p = clamp((now - fly.t0)/fly.dur, 0, 1), e = ease(p);
+      view.lon = wrapLon(lerp(fly.from.lon, fly.to.lon, e));
+      view.lat = lerp(fly.from.lat, fly.to.lat, e);
+      view.D = lerp(fly.from.D, fly.to.D, e);
+      if (p >= 1) fly = null;
+      dirty = true;
+    } else if (inertia){
+      panBy(inertia.vx*dt, inertia.vy*dt);
+      const f = Math.exp(-dt*0.004);
+      inertia.vx *= f; inertia.vy *= f;
+      if (Math.hypot(inertia.vx, inertia.vy) < 0.02) inertia = null;
+    }
+    if (animating) stepAnim(now);
+    if (dirty){ draw(); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  view.D = fitD();
+  startAnim(true);
+  draw();
+  requestAnimationFrame(frame);
+
+  return {
+    setIndicator(){ startAnim(reduceMQ.matches); },
+    addRegions(feats){ if (buildRegions(feats).length){ startAnim(true); dirty = true; } },
+    addWorld(id){ if (buildRegions(worldFeatures.filter(f => f.id === id)).length){ startAnim(true); dirty = true; } },
+    setSelected(id){ selId = id; ST.forEach(applyColor); dirty = true; },
+    flyToState(id){
+      const o = STMAP[id]; if (!o) return;
+      userZoomed = true;
+      flyTo({lon:o.lon, lat:o.lat, D:clamp(1 + 0.07*o.sizeDeg, 1.34, 2.7)}, 950);
+    },
+    flyToView(name){
+      select(null);
+      userZoomed = name !== 'us';
+      if (name === 'ak') flyTo({lon:-152, lat:63, D:2.15});
+      else if (name === 'hi') flyTo({lon:-157.5, lat:20.5, D:1.7});
+      else if (name === 'nz') flyTo({lon:173, lat:-41, D:2.2});
+      else if (name === 'ca') flyTo({lon:-97, lat:58, D:2.9});
+      else if (name === 'au') flyTo({lon:134, lat:-26, D:2.7});
+      else if (name === 'uk') flyTo({lon:-3, lat:54.5, D:2.0});
+      else { userZoomed = false; flyTo({lon:-98, lat:38, D:fitD()}); }
+    },
+    zoom(f){ zoomBy(f); }
+  };
+}
+
+(async function boot(){
+  if (typeof THREE === 'undefined'){ showStatus('noThree'); return; }
+  let proto;
+  try { proto = await loadTopo(); }
+  catch (e) { showStatus('noTopo'); return; }
+  try {
+    globe = createGlobe(proto);
+    statusKey = null; renderStatus();
+    if (app.sel) globe.setSelected(app.sel);
+    loadExtras();
+  }
+  catch (err) { console.error(err); showStatus('noWebgl', String((err && err.message) || err).slice(0, 140)); }
+})();
+})();
+</script>
+
+</body>
+</html>
