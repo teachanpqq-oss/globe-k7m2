@@ -177,6 +177,21 @@ a.btn{display:inline-block;text-decoration:none;color:var(--fg)}
 .pl{grid-column:2;grid-row:1 / span 2;align-self:center;color:var(--focus);font-size:12.5px;white-space:nowrap}
 .card .ph + .facts{margin-top:0}
 
+/* puzzles must never be squeezed: scroll the panel instead, and give the puzzle room */
+.panel{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.panel > *{flex:none}
+.panel > .rank-wrap{flex:1 1 auto;min-height:260px}
+.panel > .puz{flex:1 1 auto;min-height:340px;overflow:visible}
+.panel.puz-mode .brand p, .panel.puz-mode #ind-wrap, .panel.puz-mode .src{display:none}
+.panel.puz-mode .pz-q{font-size:17px}
+.panel.puz-mode .pz-in{font-size:18px}
+@media (min-width:1000px) and (max-height:780px){
+  .brand p{display:none}
+  .panel{gap:12px;padding-top:16px}
+  .ind{grid-template-columns:repeat(4,1fr);gap:6px}
+  .opt span{padding:7px 8px 9px}
+  .opt small{display:none}
+}
 @media (max-width:999px){
   html,body{height:auto}
   .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"stage" "card" "panel"}
@@ -184,6 +199,9 @@ a.btn{display:inline-block;text-decoration:none;color:var(--fg)}
   .card{grid-area:card;align-self:stretch;justify-self:stretch;margin:0;width:auto;max-height:none;background:var(--surface)}
   .rank{overflow:visible;margin:0;padding:0}
   .puz{overflow:visible}
+  .panel{overflow:visible}
+  .panel.puz-mode .brand p, .panel.puz-mode #ind-wrap, .panel.puz-mode .src{display:revert}
+  .panel > .rank-wrap, .panel > .puz{min-height:0}
 }
 @media (max-width:420px){
   .brand h1{font-size:20px}
@@ -203,7 +221,7 @@ a.btn{display:inline-block;text-decoration:none;color:var(--fg)}
       </div>
       <p data-i18n="intro">Каждый регион вытянут вверх по выбранному показателю. Тяните глобус, колесом мыши меняйте масштаб, нажимайте на регионы.</p>
     </div>
-    <div>
+    <div id="ind-wrap">
       <h2 id="ind-h" data-i18n="indLabel">Показатель</h2>
       <div class="ind" id="ind" role="radiogroup" aria-labelledby="ind-h"></div>
     </div>
@@ -656,11 +674,11 @@ const PUZZLES = PUZZLES_OLD.map(p => {
 ]);
 
 Object.assign(I18N.ru, {
-  topicsAria:'Тема загадок', placeholder:'Впишите ответ', check:'Проверить', hint:'Подсказка', giveUp:'Сдаться', answerIs:'Ответ: ',
+  topicsAria:'Тема загадок', placeholder:'Впишите ответ', needCap:'Почти. Название нужно писать с большой буквы.', check:'Проверить', hint:'Подсказка', giveUp:'Сдаться', answerIs:'Ответ: ',
   hintFirst:'Первая буква: ', hintWords:'Слов: ', hintLetters:'Всего букв: '
 });
 Object.assign(I18N.en, {
-  topicsAria:'Puzzle topic', placeholder:'Type your answer', check:'Check', hint:'Hint', giveUp:'Give up', answerIs:'Answer: ',
+  topicsAria:'Puzzle topic', placeholder:'Type your answer', needCap:'Almost. Names must start with a capital letter.', check:'Check', hint:'Hint', giveUp:'Give up', answerIs:'Answer: ',
   hintFirst:'First letter: ', hintWords:'Words: ', hintLetters:'Letters: '
 });
 
@@ -673,24 +691,18 @@ function topicOf(s){ return s && s.ext ? s.cc : 'us'; }
 function setTopic(c){ setCountry(c); if (!pzs[c] || c === topic) return; topic = c; renderPuz(); }
 const byTopic = c => PUZZLES.filter(p => p.c === c);
 
-const normA = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zа-я0-9]/g, '');
-function lev(a, b){
-  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
-  let prev = []; for (let j = 0; j <= n; j++) prev.push(j);
-  for (let i = 1; i <= m; i++){
-    const cur = [i];
-    for (let j = 1; j <= n; j++) cur.push(Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1)));
-    prev = cur;
-  }
-  return prev[n];
-}
+const normA = s => String(s).toLowerCase().normalize('NFD').replace(/([a-z])[\u0300-\u036f]+/g, '$1').normalize('NFC').replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, '');
+const isUpper = ch => !!ch && ch !== ch.toLowerCase() && ch === ch.toUpperCase();
+/* exact answer only: 'ok', 'case' (right word, first letter not capital) or false */
 function matches(input, answers){
   const n = normA(input); if (!n) return false;
-  return answers.some(a => {
-    const x = normA(a); if (n === x) return true;
-    const tol = x.length >= 9 ? 2 : x.length >= 5 ? 1 : 0;
-    return tol > 0 && Math.abs(n.length - x.length) <= tol && lev(n, x) <= tol;
+  const first = String(input).trim().charAt(0);
+  let res = false;
+  answers.forEach(a => {
+    if (normA(a) !== n) return;
+    if (!isUpper(a.charAt(0)) || isUpper(first)) res = 'ok'; else if (!res) res = 'case';
   });
+  return res;
 }
 function hintText(p){
   const name = p.ans[isEn() ? 1 : 0], words = name.split(/[\s-]+/).filter(Boolean).length;
@@ -736,8 +748,9 @@ elPuz.addEventListener('submit', e => {
   e.preventDefault();
   const st = pzs[topic], p = byTopic(topic)[st.i]; if (!p || st.ok || st.gave) return;
   const v = curVal(); if (!v.trim()) return;
-  if (matches(v, p.ans)){ st.ok = true; st.score++; renderPuz('[data-act="next"]'); }
-  else { st.tries++; renderPuz('#pz-in'); const i = elPuz.querySelector('#pz-in'); if (i){ i.value = v; i.select(); } }
+  const m = matches(v, p.ans);
+  if (m === 'ok'){ st.ok = true; st.score++; st.caseErr = false; renderPuz('[data-act="next"]'); }
+  else { st.tries++; st.caseErr = m === 'case'; renderPuz('#pz-in'); const i = elPuz.querySelector('#pz-in'); if (i){ i.value = v; i.select(); } }
 });
 elPuz.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -746,12 +759,13 @@ elPuz.addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'hint'){ st.hint = true; renderPuz('#pz-in', curVal()); }
   else if (act === 'giveup'){ st.gave = true; renderPuz('[data-act="next"]'); }
-  else if (act === 'next'){ st.i++; st.tries = 0; st.ok = false; st.gave = false; st.hint = false; renderPuz('#pz-in'); }
+  else if (act === 'next'){ st.i++; st.tries = 0; st.caseErr = false; st.ok = false; st.gave = false; st.hint = false; renderPuz('#pz-in'); }
   else if (act === 'show' && p){ select(p.st, {src:'list'}); }
-  else if (act === 'restart'){ st.i = 0; st.tries = 0; st.ok = false; st.gave = false; st.hint = false; st.score = 0; renderPuz('#pz-in'); }
+  else if (act === 'restart'){ st.i = 0; st.tries = 0; st.caseErr = false; st.ok = false; st.gave = false; st.hint = false; st.score = 0; renderPuz('#pz-in'); }
 });
 function showTab(name, focus){
   const puz = name === 'puz';
+  $('.panel').classList.toggle('puz-mode', puz);
   tabRank.setAttribute('aria-selected', String(!puz)); tabPuz.setAttribute('aria-selected', String(puz));
   elRankPane.hidden = puz; elPuz.hidden = !puz;
   if (focus) (puz ? tabPuz : tabRank).focus();
